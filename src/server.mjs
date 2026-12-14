@@ -14,6 +14,25 @@ async function imagekit(env,path,options={}){
  return data;
 }
 async function bodyOf(request){const text=await request.text();if(text.length>16000)throw new Error('This metadata request is too large.');try{return JSON.parse(text)}catch{throw new Error('Invalid request data.')}}
+async function signUpload(fields,env){
+   const encode=value=>btoa(String.fromCharCode(...new TextEncoder().encode(JSON.stringify(value)))).replace(/=/g,'').replace(/\+/g,'-').replace(/\//g,'_');
+   const now=Math.floor(Date.now()/1000),header=encode({alg:'HS256',typ:'JWT',kid:env.IMAGEKIT_PUBLIC_KEY});
+   const payload=encode({...fields,iat:now,exp:now+300,jti:crypto.randomUUID()});
+   const key=await crypto.subtle.importKey('raw',new TextEncoder().encode(env.IMAGEKIT_PRIVATE_KEY),{name:'HMAC',hash:'SHA-256'},false,['sign']);
+   const signature=new Uint8Array(await crypto.subtle.sign('HMAC',key,new TextEncoder().encode(header+'.'+payload)));
+   const encoded=btoa(String.fromCharCode(...signature)).replace(/=/g,'').replace(/\+/g,'-').replace(/\//g,'_');
+   return json({fields,token:header+'.'+payload+'.'+encoded});
+}
+async function authorizeAlbumFile({folder,fileName,size},env){
+ if(!validLinkFolder(folder))throw new Error('Choose a Salvo album.');
+ if(typeof fileName!=='string'||fileName.length>240||!fileName.trim()||/[\\/\x00-\x1f]/.test(fileName))
+   throw new Error('Choose a file with a valid name.');
+ const limit=/\.(mp4|mov|webm|m4v|avi)$/i.test(fileName)?100000000:25000000;
+ if(!Number.isSafeInteger(size)||size<1||size>limit)throw new Error('Choose a nonempty file up to '+limit/1000000+' MB.');
+ if(!(await listAlbums(env)).includes(folder))throw new Error('This folder is unavailable. Reopen the album or use + New in ImageKit.');
+ return signUpload({folder,fileName:fileName.replace(/[^\p{L}\p{N}._ -]/gu,'_'),useUniqueFileName:'true',
+   overwriteFile:'false',checks:'"file.size" <= '+limit},env);
+}
 export default {
  async fetch(request,env){
   const url=new URL(request.url),path=url.pathname;
@@ -22,13 +41,7 @@ export default {
    if(!equalSecret(request.headers.get('X-Salvo-Parent-Secret'),env.PARENT_GATEWAY_SECRET))return json({error:'Upload authorization required.'},401);
    if(!env.IMAGEKIT_PRIVATE_KEY||!env.IMAGEKIT_PUBLIC_KEY)return json({error:'Uploads are unavailable.'},503);
    let fields;try{const body=await bodyOf(request);const link=await resolveUploadLink(body.event,env);if(body.operation==='context')return json({name:link.name,expiresAt:link.expiresAt,maxUploads:link.maxUploads});if(await linkUploadCount(link,env)>=link.maxUploads)throw new Error('This upload link has reached its file limit. Please contact your team.');fields=parentPayload(body,link)}catch(error){return json({error:error.message},400)}
-   const encode=value=>btoa(String.fromCharCode(...new TextEncoder().encode(JSON.stringify(value)))).replace(/=/g,'').replace(/\+/g,'-').replace(/\//g,'_');
-   const now=Math.floor(Date.now()/1000),header=encode({alg:'HS256',typ:'JWT',kid:env.IMAGEKIT_PUBLIC_KEY});
-   const payload=encode({...fields,iat:now,exp:now+300,jti:crypto.randomUUID()});
-   const key=await crypto.subtle.importKey('raw',new TextEncoder().encode(env.IMAGEKIT_PRIVATE_KEY),{name:'HMAC',hash:'SHA-256'},false,['sign']);
-   const signature=new Uint8Array(await crypto.subtle.sign('HMAC',key,new TextEncoder().encode(header+'.'+payload)));
-   const encoded=btoa(String.fromCharCode(...signature)).replace(/=/g,'').replace(/\+/g,'-').replace(/\//g,'_');
-   return json({fields,token:header+'.'+payload+'.'+encoded});
+   return signUpload(fields,env);
   }
   if(path==='/api/upload-links/bootstrap'){
    if(request.method!=='POST'||!equalSecret(request.headers.get('X-Salvo-Parent-Secret'),env.PARENT_GATEWAY_SECRET))return json({error:'Not authorized.'},401);
@@ -39,7 +52,7 @@ export default {
    if(!['GET','HEAD'].includes(request.method))return json({error:'Method not allowed'},405);
    return new Response(request.method==='HEAD'?null:albumPage,{headers:{
     'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store','Referrer-Policy':'no-referrer',
-    'X-Content-Type-Options':'nosniff','Content-Security-Policy':"default-src 'self'; script-src 'self' 'unsafe-inline' https://unpkg.com; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-src https://eml.imagekit.io https://imagekit.io https://*.imagekit.io; connect-src 'self'; base-uri 'none'; object-src 'none'; frame-ancestors 'none'"
+    'X-Content-Type-Options':'nosniff','Content-Security-Policy':"default-src 'self'; script-src 'self' 'unsafe-inline' https://unpkg.com; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-src https://eml.imagekit.io https://imagekit.io https://*.imagekit.io; connect-src 'self' https://upload.imagekit.io; base-uri 'none'; object-src 'none'; frame-ancestors 'none'"
    }});
   }
   if(path==='/github-pages-bridge'){
@@ -58,6 +71,9 @@ export default {
     const key=await crypto.subtle.importKey('raw',new TextEncoder().encode(env.IMAGEKIT_PRIVATE_KEY),{name:'HMAC',hash:'SHA-1'},false,['sign']);
     const signature=Array.from(new Uint8Array(await crypto.subtle.sign('HMAC',key,new TextEncoder().encode(token+expire))),b=>b.toString(16).padStart(2,'0')).join('');
     return json({token,expire,signature,publicKey:env.IMAGEKIT_PUBLIC_KEY});
+   }
+   if(path==='/api/album-upload'&&request.method==='POST'){
+    try{return await authorizeAlbumFile(await bodyOf(request),env)}catch(error){return json({error:error.message},400)}
    }
    if(path==='/api/albums'&&request.method==='GET'){
     try{return json(await listAlbums(env))}catch(error){return json({error:error.message},502)}

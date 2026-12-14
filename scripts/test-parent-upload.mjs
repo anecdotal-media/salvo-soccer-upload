@@ -40,7 +40,7 @@ globalThis.fetch=realFetch;
 console.log('Passed: folder-bound event links, signed file limits, expiry/revocation/renewal, private registry, upload quota, staff API isolation, CORS and throttling.');
 
 const ownerReq=(path,body,headers=staffHeaders)=>app.fetch(new Request(origin+path,{headers,...(body?{method:'POST',body:JSON.stringify(body)}:{})}),env);
-for(const route of ['/api/albums','/api/album-invitation']){
+for(const route of ['/api/album-upload','/api/albums','/api/album-invitation']){
   assert.equal((await ownerReq(route,{},{})).status,401);
   assert.equal((await ownerReq(route,{},{...staffHeaders,Origin:'https://other.example'})).status,403);
   assert.equal((await gateway.fetch(new Request('https://parent.example'+route,{headers:{Origin:parentOrigin}}),gatewayEnv)).status,404);
@@ -70,6 +70,19 @@ globalThis.fetch=async(url,options)=>{
 };
 const folders=await(await ownerReq('/api/albums')).json();
 assert.deepEqual(folders,['/salvo-soccer/branding','/salvo-soccer/branding/logos','/salvo-soccer/branding/logos/tall']);
+const logo={fileName:'Salvo crest.svg',size:1400,folder:folders[2],overwriteFile:'true',tags:'injected'};
+const logoAuth=await (await ownerReq('/api/album-upload',logo)).json();
+const [lh,lp,ls]=logoAuth.token.split('.');
+assert.equal(ls,createHmac('sha256',env.IMAGEKIT_PRIVATE_KEY).update(lh+'.'+lp).digest('base64url'));
+const logoClaims=JSON.parse(Buffer.from(lp,'base64url'));
+assert.equal(logoClaims.folder,folders[2]);
+assert.equal(logoClaims.fileName,logo.fileName);
+assert.equal(logoClaims.overwriteFile,'false');
+assert.equal(logoClaims.useUniqueFileName,'true');
+assert.ok(!logoClaims.tags);
+for(const bad of [{fileName:'../logo.png'},{size:0},{size:25000001},{folder:'/salvo-soccer/no_such_folder'},{folder:'/other'},{folder:'/salvo-soccer/_system/upload-links'}]){
+  assert.equal((await ownerReq('/api/album-upload',{...logo,...bad})).status,400);
+}
 for(const parent of ['/other','/salvo-soccer/_system','/salvo-soccer/..','/salvo-soccer/a/b/c/d/e']){
   assert.equal((await ownerReq('/api/albums',{parent,name:'Tall'})).status,400);
 }

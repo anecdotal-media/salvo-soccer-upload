@@ -18,10 +18,10 @@ await listener({...event,data:{...event.data,path:'/api/delete'}});assert.equal(
 await listener(event);assert.equal(calls,1);assert.equal(messages[0].origin,event.origin);assert.equal(messages[0].body.body.token,'sample-token');
 const forwarded=[];
 context.fetch=async(path,options)=>{forwarded.push([path,options.method]);return Response.json({})};
-for(const [path,method] of [['/api/albums','GET'],['/api/albums','POST'],['/api/album-invitation','POST'],['/api/albums','DELETE'],['/api/album-invitation','GET']]){
+for(const [path,method] of [['/api/album-upload','GET'],['/api/album-upload','POST'],['/api/albums','GET'],['/api/albums','POST'],['/api/album-invitation','POST'],['/api/albums','DELETE'],['/api/album-invitation','GET']]){
   await listener({...event,data:{...event.data,path,method}});
 }
-assert.deepEqual(forwarded,[['/api/albums','GET'],['/api/albums','POST'],['/api/album-invitation','POST']]);
+assert.deepEqual(forwarded,[['/api/album-upload','POST'],['/api/albums','GET'],['/api/albums','POST'],['/api/album-invitation','POST']]);
 const pages=await readFile(new URL('../docs/upload.html',import.meta.url),'utf8');
 assert.ok(!pages.includes('window.open('),'Parent uploads never open a login window');
 assert.ok(!pages.includes('salvoConnection'),'Parent uploads do not use the staff session bridge');
@@ -138,6 +138,8 @@ class MockNode {
   add(kid){this.append(kid)}
   setAttribute(key,value){this[key]=value}
   querySelectorAll(){return albumButtons.filter(b=>b.dataset.folder?.startsWith('/salvo-soccer/'))}
+  focus(){}
+  showModal(){this.open=true}
   paths(){return [this.dataset.folder,...this.children.flatMap(c=>c.paths())].filter(Boolean)}
 }
 const getNode=id=>{if(!nodes.has(id))nodes.set(id,new MockNode());return nodes.get(id)};
@@ -150,7 +152,8 @@ const albumWindow={
   setInterval(fn,ms){assert.equal(ms,30000);poll=fn},addEventListener(){}
 };
 const albumDocument={querySelector:getNode,createElement:()=>new MockNode(),addEventListener(){}};
-vm.runInNewContext(albumSource+'\nalbumControls(()=>{})',{window:albumWindow,document:albumDocument,Option:MockNode});
+const albumContext=vm.createContext({window:albumWindow,document:albumDocument,Option:MockNode,FormData,AbortSignal});
+const select=vm.runInContext(albumSource+'\nalbumControls(()=>{})',albumContext);
 const list=()=>getNode('#album-tree').paths();
 await poll();assert.equal(reads,0);assert.ok(list().includes('/salvo-soccer/branding/logos/wide'));
 active=true;await poll();assert.equal(reads,1);assert.ok(!list().includes('/salvo-soccer/branding/logos/wide'));
@@ -165,3 +168,33 @@ broken=false;albumDocument.hidden=true;await poll();assert.ok(list().includes(ne
 albumDocument.hidden=false;await poll();assert.equal(list().length,0);assert.equal(getNode('#album-status').hidden,true);
 active=false;await poll();assert.ok(list().includes('/salvo-soccer/branding/fonts'));
 console.log('Passed: live folder updates, closed sessions, quiet retries, editing, hidden tabs and stable navigation.');
+active=true;
+const dest='/salvo-soccer/branding/logos/wide';
+select({dataset:{folder:dest}});
+getNode('#upload-files').onclick();
+assert.match(getNode('#album-info').textContent,/Branding › Logos › Wide/);
+const picker=getNode('#file-picker');
+picker.files=[new File(['svg'],'crest.svg'),new File(['png'],'logo.png')];
+picker.listeners.change();
+let attempts=0;
+albumWindow.salvoConnection.request=async(path,{body})=>{
+  assert.equal(path,'/api/album-upload');
+  const {folder,fileName}=JSON.parse(body);
+  assert.equal(folder,dest);
+  return Response.json({fields:{folder,fileName},token:'sample'});
+};
+albumContext.fetch=async(url,{body})=>{
+  assert.equal(url,'https://upload.imagekit.io/api/v2/files/upload');
+  assert.equal(body.get('folder'),dest);
+  assert.equal(body.get('token'),'sample');
+  attempts++;
+  assert.equal(body.get('file').name,attempts===1?'crest.svg':'logo.png');
+  return attempts===2?Response.json({message:'Please retry'},{status:503}):Response.json({fileId:'saved'});
+};
+await getNode('#album-confirm').onclick();
+assert.equal(attempts,2);
+assert.match(getNode('#action-message').textContent,/1 of 2/);
+await getNode('#album-confirm').onclick();
+assert.equal(attempts,3);
+assert.match(getNode('#action-message').textContent,/Uploaded to Branding › Logos › Wide/);
+console.log('Passed: selected folder, multi-file upload and retry only failed files.');

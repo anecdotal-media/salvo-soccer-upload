@@ -104,6 +104,15 @@
     dialog input,dialog select{display:block;background:white;color:#173e59;border:1px solid #9fb5c5;width:100%;padding:10px;border-radius:6px;margin-top:5px}
     #owner-note,#link-expiry{font-size:13px;margin:16px 0}
     #action-message{font-weight:600}
+    #file-picker{margin:12px 0;padding:16px;border:1px dashed #90abbc;background:#f5f9fb;cursor:pointer}
+    #file-picker::file-selector-button{border:0;background:#173e59;color:white;font:inherit;padding:9px 12px;border-radius:6px;margin-right:10px;cursor:pointer}
+    #file-queue{list-style:none;padding:0;max-height:26vh;overflow:auto}
+    #file-queue li{display:flex;gap:8px;justify-content:space-between;padding:7px 0;border-bottom:1px solid #e2eaee;overflow-wrap:anywhere;font-size:13px}
+    #file-queue span{color:#506a7c;text-align:right}
+    #file-queue .failed{color:#a12e11}
+    #file-queue .done{color:#127250}
+    #file-note{font-size:13px}
+    #upload-files svg{stroke:currentColor;stroke-width:2;fill:none;stroke-linecap:round;stroke-linejoin:round}
     .actions{display:flex;gap:10px;justify-content:flex-end;margin-top:20px;align-items:center;flex-wrap:wrap}
     @media(max-width:1340px){
       nav{width:100%;padding:6px 12px}
@@ -166,15 +175,19 @@
         <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M2 7V5a2 2 0 0 1 2-2h5l3 3h8a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2zM2 9h20"/></svg>
         All Salvo folders
       </button>
-      <p class="help">To upload, open an album and choose <b>+ New → File Upload</b>.</p>
+      <p class="help">Drop files into the open ImageKit folder or choose <b>+ New → File Upload</b>.</p>
     </nav>
     <div class="library-pane">
       <section id="album-bar" aria-label="Selected sidebar album" hidden>
         <div><span id="active-path"></span><h1 id="active-name"></h1></div>
         <button class="action" id="subalbum">＋ New subfolder</button>
-        <button class="action primary" id="copy-link">
+        <button class="action" id="copy-link">
           <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M10 14l4-4m-6 1-2 2a4 4 0 0 0 6 6l3-3m1-3 2-2a4 4 0 0 0-6-6l-3 3"/></svg>
           Copy upload link
+        </button>
+        <button class="action primary" id="upload-files">
+          <svg aria-hidden="true" viewBox="0 0 24 24" width="17" height="17"><path d="M12 16V3m-5 5 5-5 5 5M4 15v5h16v-5"/></svg>
+          Upload files
         </button>
       </section>
     <main aria-label="ImageKit media library">
@@ -186,6 +199,12 @@
   <dialog id="album-dialog" aria-labelledby="album-title" aria-describedby="album-info">
     <h2 id="album-title"></h2>
     <p id="album-info"></p>
+    <div id="upload-fields" hidden>
+      <label for="file-picker">Choose files for this album</label>
+      <input type="file" id="file-picker" multiple>
+      <p id="file-note">Up to 25 MB per file or 100 MB per video. Files with matching names are saved separately.</p>
+      <ul id="file-queue"></ul>
+    </div>
     <div id="album-fields" hidden>
       <label>Album name<input id="album-name" maxlength="60" autocomplete="off" placeholder="e.g. Branding"></label>
       <label>Inside<select id="album-parent"></select></label>

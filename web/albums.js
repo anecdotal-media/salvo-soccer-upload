@@ -62,6 +62,7 @@ function albumControls(show){
       $('#active-name').textContent=title(selected);
       $('#active-path').textContent=parentOf(selected)===root?'Salvo Soccer':trail(parentOf(selected));
       $('#subalbum').hidden=selected.slice(root.length+1).split('/').length>=5;
+      $('#upload-files').setAttribute('aria-label','Upload files to '+trail(selected));
       $('#copy-link').setAttribute('aria-label','Copy upload link for '+trail(selected));
     }
   }
@@ -204,16 +205,81 @@ function albumControls(show){
       show(button);button.scrollIntoView({block:'nearest'});
     });
   }
+  const picker=$('#file-picker'),queue=$('#file-queue');
+  const ownerNote=$('#owner-note').textContent;
+  let files=[],sending=false,changed=false;
+  function uploadAction(){
+    const count=files.filter(item=>!item.done).length;
+    action(!count?'':(session.isReady()?'Upload ':'Sign in & upload ')+count+(count===1?' file':' files'),sendFiles);
+  }
+  picker.addEventListener('change',()=>{
+    message('');$('#dismiss').textContent='Close';
+    queue.replaceChildren();
+    files=Array.from(picker.files,file=>{
+      const row=make('li'),state=make('span',Math.max(1,Math.round(file.size/1000))+' KB');
+      row.append(make('bdi',file.name),state);queue.append(row);
+      return {file,state,done:false};
+    });
+    uploadAction();
+  });
+  dialog.addEventListener('cancel',event=>{if(sending)event.preventDefault()});
+  dialog.addEventListener('close',()=>{
+    picker.value='';queue.replaceChildren();files=[];
+    if(changed&&buttons.has(target))show(buttons.get(target));
+    changed=false;
+  });
+  function sendFiles(){
+    return run(async current=>{
+      message('');sending=true;
+      $('#dismiss').disabled=true;
+      try{
+        const folder=target;
+        for(const item of files){
+          if(item.done||!current())continue;
+          const {file,state}=item;
+          state.className='';
+          state.textContent='Preparing…';
+          try{
+            const auth=await request('/api/album-upload',{folder,fileName:file.name,size:file.size});
+            if(!auth.token||auth.fields?.folder!==folder)throw new Error('Check the selected album and try again.');
+            const body=new FormData();
+            body.append('file',file);
+            for(const [key,value] of Object.entries(auth.fields))body.append(key,value);
+            body.append('token',auth.token);
+            state.textContent='Uploading…';
+            const response=await fetch('https://upload.imagekit.io/api/v2/files/upload',{
+              method:'POST',body,credentials:'omit',signal:AbortSignal.timeout(300000)
+            });
+            const result=await response.json();
+            if(!response.ok||!result.fileId)throw new Error(result.message||'ImageKit could not save this file.');
+            item.done=true;changed=true;
+            state.textContent='Uploaded';state.className='done';
+          }catch(error){state.textContent=error.message||'Upload failed';state.className='failed'}
+        }
+        const done=files.filter(item=>item.done).length;
+        message(done===files.length?'Uploaded to '+trail(folder)+'.':done+' of '+files.length+' uploaded. Retry the remaining files or choose different files.');
+        uploadAction();
+        if(done===files.length)$('#dismiss').textContent='Done';
+      }finally{sending=false;$('#dismiss').disabled=false}
+    });
+  }
   function open(kind){
     target=selected;
+    const uploading=kind==='upload';
+    $('#dismiss').textContent='Close';
+    $('#upload-fields').hidden=!uploading;
+    $('#owner-note').textContent=uploading?'This button uses owner sign-in with ChatGPT. With an ImageKit login, you can also close this window and choose + New → File Upload in the open folder.':ownerNote;
     const creating=kind==='new'||kind==='sub';
     clearLink();message('');$('#manage-links').hidden=true;
     $('#album-fields').hidden=!creating;
     $('#album-name').value='';parent.value=kind==='sub'?selected:root;
-    $('#album-title').textContent=creating?(kind==='sub'?'New subfolder':'New album'):'Upload link';
+    $('#album-title').textContent=uploading?'Upload files':creating?(kind==='sub'?'New subfolder':'New album'):'Upload link';
     $('#album-info').textContent=creating?'Creates an ImageKit folder. Upload invitations are optional.':
-      trail(target);
+      (uploading?'Destination · ':'')+trail(target);
     $('#owner-note').hidden=session.isReady();
+    if(uploading){
+      action('');dialog.showModal();picker.focus();return;
+    }
     action(creating?(session.isReady()?'Create folder':'Sign in & create folder'):session.isReady()?'Continue':'Sign in with ChatGPT',
       creating?createAlbum:()=>invitation());
     dialog.showModal();
@@ -225,6 +291,7 @@ function albumControls(show){
   });
   $('#new-album').onclick=()=>open('new');
   $('#subalbum').onclick=()=>open('sub');
+  $('#upload-files').onclick=()=>open('upload');
   $('#copy-link').onclick=()=>open('link');
   renderTree(original.keys());
   refreshAlbums();
