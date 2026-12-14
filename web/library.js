@@ -1,5 +1,5 @@
 const $ = selector => document.querySelector(selector);
-const SYSTEM_TAGS = new Set(['salvo-soccer','upload-test','Hosted API test']);
+const SYSTEM_TAGS = new Set(['salvo-soccer','upload-test','Hosted API test','parent-upload']);
 const PROGRAMS = {club:'Club / general',academy:'Salvo SC Academy',rosemount:'Rosemount','two-rivers':'Two Rivers',woodbury:'Woodbury'};
 let assets=[], activeView='all', selected=new Set(), activeAsset=null, loading=false, signedIn=false, detailRevision=0;
 const storage = {
@@ -25,13 +25,13 @@ function findAssets(list,state,now=Date.now()){
   return list.filter(asset=>{
     const corpus=[asset.name,asset.description,asset.filePath,...(asset.tags||[]),...(asset.AITags||[]).map(t=>t.name),...Object.values(asset.customMetadata||{}).map(v=>JSON.stringify(v))].join(' ').toLocaleLowerCase();
     if(!terms.every(term=>corpus.includes(term)))return false;
-    if(state.scope==='salvo'&&!asset.filePath?.startsWith('/salvo-soccer/test-uploads/'))return false;
+    if(state.scope==='salvo'&&!asset.filePath?.startsWith('/salvo-soccer/'))return false;
     if(state.program&&programOf(asset)!==state.program)return false;
     if(state.type&&typeOf(asset)!==state.type)return false;
     const days=state.view==='recent'?Math.min(Number(state.days)||7,7):Number(state.days);
     if(days&&(!asset.createdAt||Date.parse(asset.createdAt)<now-days*86400000))return false;
     if(state.view==='favorites'&&!favorites.has(asset.fileId))return false;
-    const meaningful=(asset.tags||[]).filter(t=>!['salvo-soccer','upload-test','Hosted API test',...Object.keys(PROGRAMS)].includes(t));
+    const meaningful=(asset.tags||[]).filter(t=>!['salvo-soccer','upload-test','Hosted API test','parent-upload',...Object.keys(PROGRAMS)].includes(t));
     if(state.view==='untagged'&&(meaningful.length||(asset.AITags||[]).length))return false;
     return true;
   }).sort((a,b)=>state.sort==='name'?a.name.localeCompare(b.name):state.sort==='oldest'?Date.parse(a.createdAt||0)-Date.parse(b.createdAt||0):Date.parse(b.createdAt||0)-Date.parse(a.createdAt||0));
@@ -139,3 +139,22 @@ $('#generate-ai').addEventListener('click',()=>{
 
 if(!window.SALVO_PAGES){$('#upload-link').href='/upload';$('#session').textContent='Checking session…';void signIn();}
 renderSaved();setLayout(storage.read('layout','grid')==='list');
+
+let uploadLinks=[];
+function renderUploadLinks(){
+ const list=$('#upload-links-list');list.replaceChildren();
+ for(const link of uploadLinks){
+  const row=node('section','upload-link-row'),active=link.enabled&&Date.parse(link.expiresAt)>Date.now();
+  row.append(node('h3',null,link.name),node('p','small muted',link.folder),node('p',active?'small muted':'small closed',(active?'Accepting uploads':'Closed')+' · '+(active?'Expires ':'Expiry ')+dateText(link.expiresAt)+' · '+link.maxUploads+' files'));
+  const actions=node('div','upload-link-actions');
+  if(active){const copy=node('button','primary','Copy upload link');copy.type='button';copy.addEventListener('click',async()=>{try{await navigator.clipboard.writeText(link.url);copy.textContent='Copied';setTimeout(()=>copy.textContent='Copy upload link',2000)}catch{$('#links-status').textContent='Clipboard access was blocked. Open the upload page to copy its address.'}});const open=node('a','secondary','Open upload page ↗');open.href=link.url;open.target='_blank';open.rel='noreferrer';actions.append(copy,open)}
+  const change=node('button','secondary',active?'Close link':'Renew for 90 days');change.type='button';change.addEventListener('click',()=>{change.disabled=true;void authorizedAction(async()=>{try{const response=await api('/api/upload-links/update',{method:'POST',body:JSON.stringify({id:link.id,action:active?'revoke':'renew'})});const data=await response.json();if(!response.ok)throw new Error(data.error);uploadLinks=uploadLinks.map(item=>item.id===link.id?data:item);renderUploadLinks();$('#links-status').textContent=active?'Link closed. New uploads are blocked; transfers already authorized can finish for up to five minutes.':'A new link is ready to copy. Previous links remain closed.';}catch(err){$('#links-status').textContent=err.message;change.disabled=false}})});actions.append(change);row.append(actions);list.append(row);
+ }
+ if(!uploadLinks.length)list.append(node('p','muted','Create an upload link for your first event or collection.'));
+}
+async function loadUploadLinks(){const response=await api('/api/upload-links');const data=await response.json();if(!response.ok)throw new Error(data.error);uploadLinks=data;renderUploadLinks();$('#links-status').textContent='';}
+$('#manage-upload-links').addEventListener('click',()=>{void authorizedAction(async()=>{if(!signedIn){await signIn();if(!signedIn)return}$('#links-dialog').showModal();$('#links-status').textContent='Loading upload links…';$('#link-expiry').value=new Date(Date.now()+90*86400000).toISOString().slice(0,10);try{await loadUploadLinks()}catch(err){$('#links-status').textContent=err.message}})});
+$('#close-links').addEventListener('click',()=>$('#links-dialog').close());
+$('#link-name').addEventListener('input',()=>{if(!$('#link-folder').dataset.edited)$('#link-folder').value='events/'+$('#link-name').value.toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'').slice(0,60)});
+$('#link-folder').addEventListener('input',()=>{$('#link-folder').dataset.edited='true'});
+$('#create-link-form').addEventListener('submit',event=>{event.preventDefault();const button=$('#create-link');button.disabled=true;void authorizedAction(async()=>{try{const response=await api('/api/upload-links/update',{method:'POST',body:JSON.stringify({action:'create',name:$('#link-name').value.trim(),folder:'/salvo-soccer/'+$('#link-folder').value.trim().replace(/^\/+/,''),expiresAt:new Date($('#link-expiry').value+'T23:59:59Z').toISOString(),maxUploads:Number($('#link-limit').value)})});const data=await response.json();if(!response.ok)throw new Error(data.error);uploadLinks.unshift(data);renderUploadLinks();$('#create-link-form').reset();delete $('#link-folder').dataset.edited;$('#link-expiry').value=new Date(Date.now()+90*86400000).toISOString().slice(0,10);$('#links-status').textContent='Upload link created. Copy it to share with your group.';}catch(err){$('#links-status').textContent=err.message}finally{button.disabled=false}})});

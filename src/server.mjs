@@ -2,6 +2,7 @@ const page = __UPLOAD_PAGE__;
 const libraryPage = __LIBRARY_PAGE__;
 const pagesBridge = __BRIDGE_PAGE__;
 __PARENT_POLICY__
+__UPLOAD_LINKS__
 const json=(data,status=200)=>Response.json(data,{status,headers:{'Cache-Control':'no-store','X-Content-Type-Options':'nosniff'}});
 const idPattern=/^[a-f0-9]{24}$/i;
 const shape=asset=>Object.fromEntries(['fileId','name','url','thumbnail','size','width','height','fileType','filePath','tags','AITags','description','createdAt','updatedAt','isPrivateFile','customMetadata','extensionStatus'].filter(key=>asset[key]!==undefined).map(key=>[key,asset[key]]));
@@ -17,10 +18,9 @@ export default {
   const url=new URL(request.url),path=url.pathname;
   if(path==='/api/parent-authorize'){
    if(request.method!=='POST')return json({error:'Method not allowed'},405);
-   const supplied=request.headers.get('X-Salvo-Parent-Secret')||'',secret=env.PARENT_GATEWAY_SECRET||'';
-   if(!secret||supplied.length!==secret.length||Array.from(secret).reduce((difference,char,index)=>difference|(char.charCodeAt(0)^supplied.charCodeAt(index)),0))return json({error:'Upload authorization required.'},401);
+   if(!equalSecret(request.headers.get('X-Salvo-Parent-Secret'),env.PARENT_GATEWAY_SECRET))return json({error:'Upload authorization required.'},401);
    if(!env.IMAGEKIT_PRIVATE_KEY||!env.IMAGEKIT_PUBLIC_KEY)return json({error:'Uploads are unavailable.'},503);
-   let fields;try{fields=parentPayload(await bodyOf(request))}catch(error){return json({error:error.message},400)}
+   let fields;try{const body=await bodyOf(request);const link=await resolveUploadLink(body.event,env);if(body.operation==='context')return json({name:link.name,expiresAt:link.expiresAt,maxUploads:link.maxUploads});if(await linkUploadCount(link,env)>=link.maxUploads)throw new Error('This upload link has reached its file limit. Please contact your team.');fields=parentPayload(body,link)}catch(error){return json({error:error.message},400)}
    const encode=value=>btoa(String.fromCharCode(...new TextEncoder().encode(JSON.stringify(value)))).replace(/=/g,'').replace(/\+/g,'-').replace(/\//g,'_');
    const now=Math.floor(Date.now()/1000),header=encode({alg:'HS256',typ:'JWT',kid:env.IMAGEKIT_PUBLIC_KEY});
    const payload=encode({...fields,iat:now,exp:now+300,jti:crypto.randomUUID()});
@@ -28,6 +28,10 @@ export default {
    const signature=new Uint8Array(await crypto.subtle.sign('HMAC',key,new TextEncoder().encode(header+'.'+payload)));
    const encoded=btoa(String.fromCharCode(...signature)).replace(/=/g,'').replace(/\+/g,'-').replace(/\//g,'_');
    return json({fields,token:header+'.'+payload+'.'+encoded});
+  }
+  if(path==='/api/upload-links/bootstrap'){
+   if(request.method!=='POST'||!equalSecret(request.headers.get('X-Salvo-Parent-Secret'),env.PARENT_GATEWAY_SECRET))return json({error:'Not authorized.'},401);
+   try{const body=await bodyOf(request);if(body.action==='list')return json(await listUploadLinks(env));if(body.action!=='create')return json({error:'Unsupported operation.'},400);return json(await changeUploadLink(body,env));}catch(error){return json({error:error.message},400)}
   }
   if(path==='/github-pages-bridge'){
    if(request.method!=='GET')return new Response('Method not allowed',{status:405});
@@ -46,12 +50,14 @@ export default {
     const signature=Array.from(new Uint8Array(await crypto.subtle.sign('HMAC',key,new TextEncoder().encode(token+expire))),b=>b.toString(16).padStart(2,'0')).join('');
     return json({token,expire,signature,publicKey:env.IMAGEKIT_PUBLIC_KEY});
    }
+   if(path==='/api/upload-links'&&request.method==='GET'){try{return json(await listUploadLinks(env))}catch(error){return json({error:error.message},502)}}
+   if(path==='/api/upload-links/update'&&request.method==='POST'){try{return json(await changeUploadLink(await bodyOf(request),env))}catch(error){return json({error:error.message},400)}}
    if(path==='/api/files'&&request.method==='GET'){
     try{const query=new URLSearchParams({searchQuery:'"tags" IN ["upload-test"]',type:'file',sort:'DESC_CREATED',limit:'12'});const data=await imagekit(env,'/v1/files?'+query);return json(data.filter(f=>f.filePath?.startsWith('/salvo-soccer/test-uploads/')).map(shape));}catch(error){return json({error:error.message},502)}
    }
    if(path==='/api/library'&&request.method==='GET'){
     const offset=Number(url.searchParams.get('offset')||0);if(!Number.isInteger(offset)||offset<0||offset>100000)return json({error:'Invalid library offset.'},400);
-    try{const query=new URLSearchParams({searchQuery:'tags EXISTS OR tags NOT EXISTS',type:'file',sort:'DESC_CREATED',limit:'100',skip:String(offset)});const data=await imagekit(env,'/v1/files?'+query);if(!Array.isArray(data))throw new Error('ImageKit returned an unexpected library response.');return json({assets:data.filter(a=>a.fileId).map(shape),nextOffset:data.length===100?offset+100:null});}catch(error){return json({error:error.message},502)}
+    try{const query=new URLSearchParams({searchQuery:'tags EXISTS OR tags NOT EXISTS',type:'file',sort:'DESC_CREATED',limit:'100',skip:String(offset)});const data=await imagekit(env,'/v1/files?'+query);if(!Array.isArray(data))throw new Error('ImageKit returned an unexpected library response.');return json({assets:data.filter(a=>a.fileId&&!a.tags?.includes(linkTag)).map(shape),nextOffset:data.length===100?offset+100:null});}catch(error){return json({error:error.message},502)}
    }
    if(path==='/api/asset'&&request.method==='GET'){
     const id=url.searchParams.get('id')||'';if(!idPattern.test(id))return json({error:'Invalid asset ID.'},400);

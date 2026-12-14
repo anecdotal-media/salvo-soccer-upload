@@ -15,20 +15,18 @@
 <script type="module">
 import { Uppy, Dashboard, XHRUpload } from 'https://releases.transloadit.com/uppy/v6.0.5/uppy.min.mjs';
 const $=s=>document.querySelector(s);
-// The server validates the destination and signs every upload parameter.
-function uploadContext(search){
- const params=new URLSearchParams(search);
- const programs={club:'Club / general',academy:'Salvo SC Academy',rosemount:'Rosemount','two-rivers':'Two Rivers',woodbury:'Woodbury'};
- const program=params.get('program')||'club',team=(params.get('team')||'').trim();
- const relative=params.has('folder')?params.get('folder'):program;
- if(!relative||relative.length>180||!relative.split('/').every(part=>/^[a-z0-9][a-z0-9_-]{0,59}$/i.test(part))||relative.split('/').length>4||!programs[relative.split('/')[0]])throw new Error('This upload link is incomplete or invalid. Please ask your team for a new link.');
- const group=relative.split('/')[0];
- const label=(params.get('label')||team||programs[group]).trim().slice(0,80);
- return {relative,team,folder:'/salvo-soccer/test-uploads/'+relative,label,tags:['salvo-soccer','upload-test',group,...(team?[team.slice(0,60).replace(/,/g,' ')]:[])].join(',')};
+async function startUploader(){
+async function uploadContext(search){
+ const event=new URLSearchParams(search).get('event');
+ if(!event)throw new Error('Open the upload link shared by your team or event organizer.');
+ const response=await globalThis.fetch('https://salvo-parent-uploads.fankymalloon.chatgpt.site/api/link?event='+encodeURIComponent(event),{credentials:'omit'});
+ let data;try{data=await response.json()}catch{throw new Error('Could not check this upload link. Please try again.');}
+ if(!response.ok)throw new Error(data.error||'This upload link is unavailable.');
+ return {event,label:data.name};
 }
 let context;
-try{context=uploadContext(window.location.search);$('#destination').textContent='For: '+context.label;$('#destination').hidden=!window.location.search;}
-catch(error){$('#loading').textContent=error.message;throw error;}
+try{context=await uploadContext(window.location.search);$('#destination').textContent='For: '+context.label;$('#destination').hidden=false;}
+catch(error){$('#loading').textContent=error.message;return;}
 let busy=false;
 const uppy=new Uppy({autoProceed:false,restrictions:{maxNumberOfFiles:20,maxFileSize:100000000,allowedFileTypes:['image/jpeg','image/png','image/webp','image/gif','image/heic','image/heif','video/mp4','video/quicktime','video/webm']},onBeforeFileAdded(file){if(!file.size){$('#message').textContent='This file is empty. Please choose another file.';return false}if(file.type.startsWith('image/')&&file.size>25000000){$('#message').textContent='Photos must be 25 MB or smaller. Please choose a smaller photo.';return false}$('#message').textContent='';$('#success').hidden=true;return true}});
 $('#loading').remove();
@@ -38,7 +36,7 @@ uppy.addPreProcessor(async ids=>{
  $('#connection').textContent='Preparing your upload…';
  const results=await Promise.all(ids.map(async id=>{
   const file=uppy.getFile(id);if(!file)return null;
-  const response=await globalThis.fetch('https://salvo-parent-uploads.fankymalloon.chatgpt.site/api/authorize',{method:'POST',credentials:'omit',headers:{'Content-Type':'application/json','X-Salvo-Request':'parent-upload'},body:JSON.stringify({fileName:file.name,size:file.size,type:file.type,destination:context.relative,team:context.team})});
+  const response=await globalThis.fetch('https://salvo-parent-uploads.fankymalloon.chatgpt.site/api/authorize',{method:'POST',credentials:'omit',headers:{'Content-Type':'application/json','X-Salvo-Request':'parent-upload'},body:JSON.stringify({fileName:file.name,size:file.size,type:file.type,event:context.event})});
   let auth;try{auth=await response.json()}catch{throw new Error('Uploads are unavailable right now. Please try again.');}
   if(!response.ok)throw new Error(auth.error||'Could not start your upload. Please try again.');
   return {id,auth};
@@ -53,4 +51,6 @@ uppy.on('upload-error',(file,error)=>{$('#message').textContent=(file?.name||'Fi
 uppy.on('cancel-all',()=>{busy=false;$('#connection').textContent=''});
 $('#upload-more').addEventListener('click',()=>{for(const file of uppy.getFiles())if(file.progress?.uploadComplete)uppy.removeFile(file.id);$('#success').hidden=true;$('#uploader').querySelector('button')?.focus();});
 window.addEventListener('beforeunload',event=>{if(busy){event.preventDefault();event.returnValue=''}});
+}
+await startUploader();
 </script></body></html>

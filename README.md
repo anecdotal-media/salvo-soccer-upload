@@ -90,3 +90,13 @@ Public gateway: `https://salvo-parent-uploads.fankymalloon.chatgpt.site/api/auth
 The private runtime has `PARENT_GATEWAY_SECRET`. Gateway runtime has `SALVO_PRIVATE_ORIGIN`, `SALVO_BACKEND_TOKEN`, and matching `PARENT_GATEWAY_SECRET`. All are server-side secrets. When the private Site dispatch credential rotates, update `SALVO_BACKEND_TOKEN` and redeploy the gateway.
 
 The parent endpoint allows only the GitHub Pages origin and uses no browser credentials. Throttling is best effort per running instance: 60 authorizations per source IP per 10 minutes. This is not a durable account-wide usage quota. ImageKit Upload V2 is a beta API.
+
+## Event upload links
+
+Staff use **Event upload links** in the library to create, copy, open, close, or renew a folder-specific upload link. Links default to 90 days and 200 total files in the destination folder, with staff-selectable expiry and limits at creation. Renewing generates a new token and invalidates the previous token. Closing prevents new authorizations immediately; an already issued ImageKit token can finish for up to five minutes.
+
+Parent URLs carry a signed, unguessable event token. A plain uploader URL cannot authorize an upload. The backend resolves the event record and chooses its stored folder; client-supplied folder parameters are ignored. Parents cannot list media or see other events. Anyone holding an active link can contribute, so treat it as a shareable invitation.
+
+Event records persist as private, tagged registry images in `/salvo-soccer/_system/upload-links`; their metadata holds the event configuration. They are filtered out of the custom media library. The existing ImageKit account supplies durable storage; no extra database account is required. File-limit checks count existing files before each authorization. Concurrent transfers already authorized can briefly exceed that threshold. Gateway throttling is per running instance rather than a durable global quota.
+
+Private staff APIs: `GET /api/upload-links`, `POST /api/upload-links/update`. Their bridge retains owner sign-in and protected mutation headers. The private server-only bootstrap route additionally requires the gateway secret and is never forwarded by the public gateway.

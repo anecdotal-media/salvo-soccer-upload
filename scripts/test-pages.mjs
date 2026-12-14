@@ -25,29 +25,26 @@ console.log('Passed: staff bridge origin/opener restrictions and parent upload s
 
 const elements=new Map();
 const element=selector=>{if(!elements.has(selector))elements.set(selector,{textContent:'',hidden:false,addEventListener(){},remove(){},classList:{add(){}}});return elements.get(selector)};
-let processor,metadata,requests=0;
+let processor,metadata,requests=0,constructed=0;
 const file={id:'selected-photo',name:'Mac Photo.png',type:'image/png',size:2168222};
-class TestUppy{use(){return this}addPreProcessor(fn){processor=fn}on(){}getFile(id){return id===file.id?file:null}setFileMeta(id,meta){metadata=meta}}
+class TestUppy{constructor(){constructed++}use(){return this}addPreProcessor(fn){processor=fn}on(){}getFile(id){return id===file.id?file:null}setFileMeta(id,meta){metadata=meta}}
 const moduleScript=pages.match(/<script type="module">([\s\S]*?)<\/script>/)[1].replace(/^import .*;$/gm,'');
-const pageContext={window:{location:{search:'?folder=woodbury/u12-orange'},addEventListener(){}},document:{querySelector:element},Uppy:TestUppy,Dashboard:class{},XHRUpload:class{},URL,URLSearchParams,Response,
- fetch:async(url,options)=>{requests++;assert.equal(url,'https://salvo-parent-uploads.fankymalloon.chatgpt.site/api/authorize');assert.equal(options.credentials,'omit');const body=JSON.parse(options.body);assert.equal(body.destination,'woodbury/u12-orange');assert.equal(body.fileName,file.name);return Response.json({token:'signed-token',fields:{fileName:'server-name.png',folder:'/salvo-soccer/test-uploads/woodbury/u12-orange',overwriteFile:'false'}})}};
-await vm.runInNewContext(moduleScript,pageContext);
-assert.equal(requests,0,'Choosing files makes no authentication or sign-in request');
+const pageContext={window:{location:{search:'?event=valid-shared-link'},addEventListener(){}},document:{querySelector:element},Uppy:TestUppy,Dashboard:class{},XHRUpload:class{},URL,URLSearchParams,Response,
+ fetch:async(url,options)=>{requests++;assert.equal(options.credentials,'omit');if(url.includes('/api/link?event='))return Response.json({name:'Winter Kickoff'});assert.equal(url,'https://salvo-parent-uploads.fankymalloon.chatgpt.site/api/authorize');const body=JSON.parse(options.body);assert.equal(body.event,'valid-shared-link');assert.equal(body.destination,undefined);assert.equal(body.fileName,file.name);return Response.json({token:'signed-token',fields:{fileName:'server-name.png',folder:'/salvo-soccer/events/winter_kickoff',overwriteFile:'false'}})}};
+await vm.runInNewContext('(async()=>{'+moduleScript+'})()',pageContext);
+assert.equal(requests,1,'Validate the event before showing the uploader');
 await processor([file.id]);
-assert.equal(requests,1);assert.equal(metadata.token,'signed-token');assert.equal(metadata.fileName,'server-name.png','Use the server-signed fields without replacing them');
+assert.equal(requests,2);assert.equal(metadata.token,'signed-token');assert.equal(metadata.fileName,'server-name.png','Use the server-signed fields without replacing them');
 pageContext.fetch=async()=>Response.json({error:'Please wait and try again.'},{status:429});
 await assert.rejects(()=>processor([file.id]),/Please wait and try again/);
 console.log('Passed: anonymous upload authorization, server-bound metadata, and recoverable authorization errors.');
 
-// Destination links resolve without asking contributors to navigate the library.
-const contextSource=moduleScript.slice(moduleScript.indexOf('function uploadContext('),moduleScript.indexOf('\nlet context;'));
-const routing=vm.createContext({URLSearchParams});vm.runInContext(contextSource,routing);
-const folder=vm.runInContext("uploadContext('?folder=woodbury/u12-orange&label=U12%20Orange')",routing);
-assert.equal(folder.folder,'/salvo-soccer/test-uploads/woodbury/u12-orange');assert.equal(folder.label,'U12 Orange');
-for(const query of ['?folder=../private','?folder=woodbury//other','?folder=/woodbury','?folder=unknown','?folder=woodbury%2F..%2Fprivate','?folder='])assert.throws(()=>routing.uploadContext(query));
-assert.equal(routing.uploadContext('').folder,'/salvo-soccer/test-uploads/club');
+// The unlisted event link is required before files can be selected.
+pageContext.window.location.search='';const beforeConstructed=constructed;
+await vm.runInNewContext('(async()=>{'+moduleScript+'})()',pageContext);
+assert.equal(constructed,beforeConstructed);assert.match(element('#loading').textContent,/upload link shared by your team/);
 const home=await readFile(new URL('../docs/index.html',import.meta.url),'utf8');
 assert.equal(home,pages,'Both public entry routes open the uploader');
 assert.ok(!home.includes('id="gallery"'));assert.ok(!home.includes('id="program"'));assert.ok(!home.includes("fetch('/api/files')"));
 const staff=await readFile(new URL('../docs/library.html',import.meta.url),'utf8');assert.ok(staff.includes('Search media'));
-console.log('Passed: destination link parsing, invalid-path rejection, upload-only landing page, separate staff library.');
+console.log('Passed: event link requirement, folder-free parent flow, upload-only landing page and separate staff library.');
