@@ -19,7 +19,7 @@ async function startUploader(){
 async function uploadContext(search){
  const event=new URLSearchParams(search).get('event');
  if(!event)throw new Error('Open the upload link shared by your team or event organizer.');
- const response=await globalThis.fetch('https://salvo-parent-uploads.fankymalloon.chatgpt.site/api/link?event='+encodeURIComponent(event),{credentials:'omit'});
+ const response=await globalThis.fetch('https://salvo-parent-uploads.fankymalloon.chatgpt.site/api/link',{method:'POST',credentials:'omit',headers:{'Content-Type':'application/json','X-Salvo-Request':'parent-upload'},body:JSON.stringify({event})});
  let data;try{data=await response.json()}catch{throw new Error('Could not check this upload link. Please try again.');}
  if(!response.ok)throw new Error(data.error||'This upload link is unavailable.');
  return {event,label:data.name};

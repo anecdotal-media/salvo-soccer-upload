@@ -33,7 +33,7 @@ assert.equal((await gateway.fetch(new Request('https://parent.example/api/upload
 const upstream=globalThis.fetch;let calls=0;
 globalThis.fetch=async(url,options)=>{calls++;assert.equal(url,origin+'/api/parent-authorize');assert.equal(options.headers['OAI-Sites-Authorization'],'Bearer backend-secret');const old=globalThis.fetch;globalThis.fetch=upstream;try{return await app.fetch(new Request(url,options),env)}finally{globalThis.fetch=old}};
 const result=await gateway.fetch(authRequest(),gatewayEnv);assert.equal(result.status,200);assert.equal(result.headers.get('Access-Control-Allow-Origin'),parentOrigin);assert.ok(!(await result.text()).includes('backend-secret'));
-const contextResult=await gateway.fetch(new Request('https://parent.example/api/link?event='+encodeURIComponent(renewed),{headers:{Origin:parentOrigin}}),gatewayEnv);assert.equal((await contextResult.json()).name,'Winter Kickoff');
+const contextResult=await gateway.fetch(new Request('https://parent.example/api/link',{method:'POST',headers:{Origin:parentOrigin,'Content-Type':'application/json','X-Salvo-Request':'parent-upload'},body:JSON.stringify({event:renewed})}),gatewayEnv);assert.equal((await contextResult.json()).name,'Winter Kickoff');
 for(let i=0;i<58;i++)assert.equal((await gateway.fetch(authRequest(),gatewayEnv)).status,200);
 assert.equal((await gateway.fetch(authRequest(),gatewayEnv)).status,429);assert.equal(calls,60);
 globalThis.fetch=realFetch;
