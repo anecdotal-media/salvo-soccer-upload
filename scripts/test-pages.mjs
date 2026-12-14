@@ -51,6 +51,11 @@ console.log('Passed: event link requirement, folder-free parent flow, upload-onl
 
 const widgetPage=await readFile(new URL('../docs/imagekit.html',import.meta.url),'utf8');
 assert.match(staff,/salvo-soccer-upload\/imagekit\.html/);
+assert.match(staff,/href="https:\/\/anecdotal-media\.github\.io\/salvo-soccer-upload\/imagekit\.html" class="primary native-link">Upload in ImageKit/);
+assert.match(staff,/Owner sign-in with ChatGPT/);
+assert.match(staff,/id="manage-upload-links" type="button" hidden/);
+assert.match(widgetPage,/New → File Upload/);
+assert.match(widgetPage,/Owner tools/);
 assert.match(widgetPage,/href="\.\/library.html"/);
 assert.match(widgetPage,/integrity="sha384-[A-Za-z0-9+/]{64}"/);
 assert.doesNotMatch(widgetPage,/__LOGO__|salvoConnection|chatgpt\.site|private_|public_|\/api\/upload-links|event=/);

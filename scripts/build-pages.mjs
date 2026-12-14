@@ -26,13 +26,13 @@ window.salvoConnection = (() => {
     async connect() {
       ready = false;
       popup = window.open(origin + '/github-pages-bridge', 'salvo-imagekit-auth-'+Math.random().toString(36).slice(2), 'width=520,height=420');
-      if (!popup) throw new Error('Allow the sign-in window, then choose “Sign in to library” again.');
+      if (!popup) throw new Error('Allow the sign-in window, then choose “Owner sign-in with ChatGPT” again.');
       await new Promise((resolve, reject) => {
         const started = Date.now();
         const timer = setInterval(() => {
           if (ready) { clearInterval(timer); resolve(); }
           else if (popup.closed || Date.now() - started > 120000) {
-            clearInterval(timer); reject(new Error('Complete sign-in in the opened window, then choose “Sign in to library” again.'));
+            clearInterval(timer); reject(new Error('Complete sign-in in the opened window, then choose “Owner sign-in with ChatGPT” again.'));
           } else popup.postMessage({ channel, ping: true }, origin);
         }, 500);
       });

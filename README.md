@@ -2,27 +2,13 @@
 
 Salvo Soccer media library and uploader, published on GitHub Pages with an authenticated private backend.
 
-- [GitHub Pages upload portal](https://anecdotal-media.github.io/salvo-soccer-upload/)
-- [Upload media](https://anecdotal-media.github.io/salvo-soccer-upload/upload.html)
-- [ImageKit library](https://anecdotal-media.github.io/salvo-soccer-upload/imagekit.html) uses the [official ImageKit widget](https://imagekit.io/docs/dam/embeddable-media-library-widget) and ImageKit sign-in. The initial Events folder is a starting location only. What users can browse and change depends on their ImageKit account permissions.
-- [Salvo library](https://anecdotal-media.github.io/salvo-soccer-upload/library.html) uses the separate private staff session for custom views and event link management.
-- [Private library backend](https://salvo-soccer-upload-lab.fankymalloon.chatgpt.site)
+- [Staff uploads and library](https://anecdotal-media.github.io/salvo-soccer-upload/imagekit.html) use the [ImageKit widget](https://imagekit.io/docs/dam/embeddable-media-library-widget). Open a destination folder and choose **+ New → File Upload**. ImageKit handles sign-in and permissions.
+- [Owner tools](https://anecdotal-media.github.io/salvo-soccer-upload/library.html) use the owner’s ChatGPT session. Choose **Event upload links** after signing in to create or copy a link.
+- Parents use the individual invitation the organizer provides. Keep these links private. The bare uploader address cannot accept files.
 
-Parents choose files and press **Upload**. No account, popup, or ChatGPT sign-in is required. A separate upload-only gateway obtains a five-minute ImageKit V2 token with signed destination, media-type, size and no-overwrite checks. Files transfer directly from the parent’s browser to ImageKit. Staff browsing and editing continue through the private library session.
+## Parent upload flow
 
-## Parent upload flow (prepared revision)
-
-The homepage and `upload.html` both open the focused uploader. Staff management is at `library.html` (or `/library` on the backend). Parents see no library navigation, destination fields, previous submissions, or editing tools.
-
-1. Open the team-specific link.
-2. Choose photos/videos, then press **Upload**.
-3. See a confirmation for successfully transferred files; failed files remain available for retry.
-
-Example link: `/?folder=woodbury/u12-orange&label=U12%20Orange`.
-
-`folder` is a relative path within `/salvo-soccer/test-uploads/`, beginning with a known program (`club`, `academy`, `rosemount`, `two-rivers`, `woodbury`). It accepts up to four path segments of letters, digits, underscores and hyphens. Invalid links stop instead of uploading into a fallback folder. `label` is the parent-facing destination name. Without link context, uploads use the existing `club` destination. Existing `program` and `team` links remain usable; use `folder` for distinct team folders.
-
-**Staff access remains owner-private.** The public parent endpoint only authorizes new uploads; it cannot list, edit, delete, or generate AI labels. Server validation binds each token to an allowed program path, 25 MB photo / 100 MB video limits, unique filenames, and no-overwrite behavior. The parent page never receives a private API key or staff credentials.
+The homepage and `upload.html` require an active event invitation. Parents choose files and press **Upload** without signing in. The upload gateway authorizes each file with a five-minute ImageKit V2 token bound to the invitation’s folder, media type and size limits. Files transfer directly to ImageKit with unique names and overwrite disabled. Parents cannot browse the library or manage links.
 
 Supported: JPEG, PNG, WebP, GIF, HEIC/HEIF, MP4, MOV, WebM. Photos ≤25 MB, videos ≤100 MB, 20 files/batch, two simultaneous transfers. Browser previews vary for HEIC and MOV.
 
@@ -30,9 +16,9 @@ Supported: JPEG, PNG, WebP, GIF, HEIC/HEIF, MP4, MOV, WebM. Photos ≤25 MB, vid
 
 - `worker/index.js`: self-contained page and Cloudflare-compatible server routes.
 - `POST /api/upload-auth`: authenticated identity, same-origin request and custom header required. Unique HMAC-SHA1 signature expires in five minutes. The private key never reaches the client.
-- Uppy sends multipart files directly to `https://upload.imagekit.io/api/v1/files/upload`.
+- Uppy sends multipart files directly to `https://upload.imagekit.io/api/v2/files/upload`.
 - `GET /api/files`: authenticated server search for the latest 12 test-tagged assets, filtered to the dedicated folder.
-- `/github-pages-bridge`: authenticated connection window. Accepts messages only from its opener at `https://anecdotal-media.github.io`, and forwards only the three permitted API calls. No private key is sent through this bridge.
+- `/github-pages-bridge`: authenticated connection window. Accepts messages only from its opener at `https://anecdotal-media.github.io`, and forwards only the permitted owner API calls. No private key is sent through this bridge.
 - `docs/index.html` and `docs/upload.html`: generated, credential-free upload frontend. `docs/library.html` is the separate staff workspace. Public visitors can see the interface; API access requires the owner's private backend session.
 - ImageKit URL transformations preserve originals.
 - Uppy v6.0.5 loads from the official Transloadit release CDN. No Uppy account or paid service required.
@@ -95,7 +81,7 @@ The parent endpoint allows only the GitHub Pages origin and uses no browser cred
 
 ## Event upload links
 
-Staff use **Event upload links** in the library to create, copy, open, close, or renew a folder-specific upload link. Links default to 90 days and 200 total files in the destination folder, with staff-selectable expiry and limits at creation. Renewing generates a new token and invalidates the previous token. Closing prevents new authorizations immediately; an already issued ImageKit token can finish for up to five minutes.
+Owners use **Event upload links** in the library to create, copy, open, close, or renew a folder-specific upload link. Links default to 90 days and 200 total files in the destination folder, with staff-selectable expiry and limits at creation. Renewing generates a new token and invalidates the previous token. Closing prevents new authorizations immediately; an already issued ImageKit token can finish for up to five minutes.
 
 Parent URLs carry a signed, unguessable event token. A plain uploader URL cannot authorize an upload. The backend resolves the event record and chooses its stored folder; client-supplied folder parameters are ignored. Parents cannot list media or see other events. Anyone holding an active link can contribute, so treat it as a shareable invitation.
 

@@ -106,7 +106,7 @@ function findAssets(list,state,now=Date.now()){
 function render(){
   const filtered=findAssets(assets,filterState());const grid=$('#assets');grid.replaceChildren();
   $('#all-count').textContent=signedIn?String(assets.length):'—';
-  $('#result-count').textContent=loading?'Loading library across all folders…':signedIn?filtered.length+' of '+assets.length+' assets'+(selected.size?' · '+selected.size+' selected':''):'Sign in to load your media.';
+  $('#result-count').textContent=loading?'Loading library across all folders…':signedIn?filtered.length+' of '+assets.length+' assets'+(selected.size?' · '+selected.size+' selected':''):'Owner tools require ChatGPT sign-in.';
   $('#empty').hidden=filtered.length>0||loading;
   if(signedIn&&!filtered.length){
     const folder=eventFolders(uploadLinks,assets).find(item=>item.folder===activeFolder);
@@ -132,7 +132,9 @@ function render(){
 function renderSelection(){$('#bulk').hidden=!selected.size;$('#selected-count').textContent=selected.size+' selected';if(!loading&&signedIn)$('#result-count').textContent=findAssets(assets,filterState()).length+' of '+assets.length+' assets'+(selected.size?' · '+selected.size+' selected':'')}
 async function loadLibrary(){
   if(loading)return;loading=true;$('#refresh').disabled=true;error('');render();
-  try{let collected=[],offset=0;do{const response=await api('/api/library?offset='+offset);const data=await response.json();if(!response.ok)throw new Error(data.error||'Could not load the library.');if(!Array.isArray(data.assets))throw new Error('The library returned an unexpected response.');collected.push(...data.assets);offset=data.nextOffset;}while(offset!==null);assets=collected;selected=new Set([...selected].filter(id=>assets.some(a=>a.fileId===id)));signedIn=true;$('#session').textContent='● Signed in';$('#empty').replaceChildren();
+  try{let collected=[],offset=0;do{const response=await api('/api/library?offset='+offset);const data=await response.json();if(!response.ok)throw new Error(data.error||'Could not load the library.');if(!Array.isArray(data.assets))throw new Error('The library returned an unexpected response.');collected.push(...data.assets);offset=data.nextOffset;}while(offset!==null);assets=collected;selected=new Set([...selected].filter(id=>assets.some(a=>a.fileId===id)));signedIn=true;$('#session').textContent='● Owner signed in';
+    $('#manage-upload-links').hidden=false;$('#refresh').hidden=false;
+    $('#empty').replaceChildren();
     try{await loadUploadLinks()}catch{
       foldersError='Could not load folders. Choose Refresh to try again.';
       uploadLinks=[];setView('all');
@@ -145,7 +147,7 @@ let authenticating=false;
 async function signIn(){
   if(authenticating)return;authenticating=true;$('#session').disabled=true;$('#session').textContent='Signing in…';error('');
   try{if(window.SALVO_PAGES&&!ready())await window.salvoConnection.connect();const response=await api('/api/config');const config=await response.json();if(!response.ok||!config.configured)throw new Error('ImageKit is not configured on the server.');await loadLibrary();if(!signedIn)$('#session').textContent='Retry library';}
-  catch(err){error(err.message);$('#session').textContent='Sign in to library';}
+  catch(err){error(err.message);$('#session').textContent='Owner sign-in with ChatGPT';}
   finally{authenticating=false;$('#session').disabled=false;}
 }
 async function authorizedAction(callback){if(!ready()){await signIn();if(!ready()||!signedIn)return;}return callback()}

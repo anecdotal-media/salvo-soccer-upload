@@ -30,8 +30,9 @@
     #status[hidden]{display:none}
     #status a{font-weight:bold;margin-top:10px}
     .ik-media-library-widget-loading-spinner{border-top-color:#b94a13!important}
-    @media(max-width:760px){
+    @media(max-width:870px){
       header{padding:10px 14px;gap:10px}
+      .brand{flex:1;min-width:0}
       .brand img{height:42px;width:34px}
       strong{font-size:15px}
       .brand span,.dashboard{font-size:12px}
@@ -42,9 +43,9 @@
 </head>
 <body>
   <header>
-    <div class="brand"><img src="__LOGO__" alt=""><div><strong>SALVO SOCCER</strong><span>Media library</span></div></div>
+    <div class="brand"><img src="__LOGO__" alt=""><div><strong>SALVO SOCCER</strong><span>Open a folder, then choose <b>+ New → File Upload</b></span></div></div>
     <nav aria-label="Library views">
-      <a href="./library.html">Salvo library</a>
+      <a href="./library.html">Owner tools</a>
       <a href="./imagekit.html" aria-current="page">ImageKit library</a>
     </nav>
     <a class="dashboard" href="https://imagekit.io/dashboard/media-library" target="_blank" rel="noopener noreferrer">Open ImageKit ↗</a>
