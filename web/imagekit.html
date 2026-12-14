@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <meta name="robots" content="noindex">
+  <link rel="icon" type="image/png" href="./favicon.png">
+  <link rel="apple-touch-icon" href="./favicon.png">
+  <title>ImageKit Library · Salvo Soccer</title>
+  <style>
+    *{box-sizing:border-box}
+    body{margin:0;background:#f1f4f5;color:#173e59;font:15px/1.5 Arial,Helvetica,sans-serif;display:flex;flex-direction:column;height:100vh;height:100dvh}
+    header{display:flex;align-items:center;gap:24px;background:#173e59;color:#fff;padding:12px 28px;flex-wrap:wrap}
+    .brand{display:flex;align-items:center;gap:12px;margin-right:auto}
+    .brand img{background:white;border-radius:4px;object-fit:contain;padding:3px;width:42px;height:52px}
+    strong{display:block;letter-spacing:.01em;font-size:17px}
+    .brand span{display:block;font-size:13px;color:#d9e4eb}
+    a{color:inherit;text-underline-offset:3px}
+    a:focus-visible{outline:3px solid #ed8a55;outline-offset:3px}
+    nav{display:flex;align-items:center;gap:4px;font-size:14px;font-weight:600}
+    nav a{text-decoration:none;padding:9px 14px;border-radius:6px}
+    nav a:hover{background:#275575}
+    nav a[aria-current]{background:#fff;color:#173e59}
+    .dashboard{font-size:13px}
+    main{position:relative;flex:1;min-height:540px;background:white}
+    iframe{display:block}
+    #widget{position:absolute;inset:0}
+    #status{position:absolute;inset:0;display:grid;place-content:center;text-align:center;padding:24px}
+    #status[hidden]{display:none}
+    #status a{font-weight:bold;margin-top:10px}
+    .ik-media-library-widget-loading-spinner{border-top-color:#b94a13!important}
+    @media(max-width:760px){
+      header{padding:10px 14px;gap:10px}
+      .brand img{height:42px;width:34px}
+      strong{font-size:15px}
+      .brand span,.dashboard{font-size:12px}
+      nav{order:3;width:100%;font-size:13px}
+      nav a{flex:1;text-align:center;padding:7px 4px}
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand"><img src="__LOGO__" alt=""><div><strong>SALVO SOCCER</strong><span>Media library</span></div></div>
+    <nav aria-label="Library views">
+      <a href="./library.html">Salvo library</a>
+      <a href="./imagekit.html" aria-current="page">ImageKit library</a>
+    </nav>
+    <a class="dashboard" href="https://imagekit.io/dashboard/media-library" target="_blank" rel="noopener noreferrer">Open ImageKit ↗</a>
+  </header>
+  <main aria-label="ImageKit media library">
+    <div id="widget"></div>
+    <div id="status" role="status"><span>Loading ImageKit…</span><a href="https://imagekit.io/dashboard/media-library" target="_blank" rel="noopener noreferrer">Open ImageKit directly ↗</a></div>
+  </main>
+  <script src="https://unpkg.com/imagekit-media-library-widget@2.5.0/dist/imagekit-media-library-widget.min.js"
+          integrity="sha384-45fe7GNCR7xb1lNlNFJS7ldFgkiB9I6yUqe8FjNWKUX3qaa5k4coykCs2mvNElNT" crossorigin="anonymous" defer></script>
+  <script>
+    // The widget includes the host URL in its login flow. Never forward query strings or fragments.
+    if(location.search || location.hash)history.replaceState(null,'',location.pathname);
+    window.addEventListener('DOMContentLoaded',()=>{
+      const status=document.querySelector('#status');
+      const failed=()=>{
+        status.hidden=false;
+        status.querySelector('span').textContent='ImageKit couldn’t load here. Refresh this page or open the dashboard.';
+      };
+      try{
+        new window.IKMediaLibraryWidget({
+          container:'#widget', view:'inline', renderOpenButton:false,
+          dimensions:{width:'100%',height:'100%'},
+          mlSettings:{
+            widgetImagekitId:'anecdotal',
+            initialView:{folderPath:'/salvo-soccer/events'},
+            toolbar:{showCloseButton:false,showInsertButton:false,showAccountSwitcher:false}
+          }
+        });
+        const frame=document.querySelector('#widget iframe');
+        if(!frame)throw new Error('Widget unavailable');
+        status.hidden=true;
+        const timeout=setTimeout(failed,20000);
+        frame.addEventListener('load',()=>{clearTimeout(timeout);status.hidden=true},{once:true});
+      }catch{failed()}
+    });
+  </script>
+</body>
+</html>

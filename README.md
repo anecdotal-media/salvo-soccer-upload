@@ -4,6 +4,8 @@ Salvo Soccer media library and uploader, published on GitHub Pages with an authe
 
 - [GitHub Pages upload portal](https://anecdotal-media.github.io/salvo-soccer-upload/)
 - [Upload media](https://anecdotal-media.github.io/salvo-soccer-upload/upload.html)
+- [ImageKit library](https://anecdotal-media.github.io/salvo-soccer-upload/imagekit.html) uses the [official ImageKit widget](https://imagekit.io/docs/dam/embeddable-media-library-widget) and ImageKit sign-in. The initial Events folder is a starting location only. What users can browse and change depends on their ImageKit account permissions.
+- [Salvo library](https://anecdotal-media.github.io/salvo-soccer-upload/library.html) uses the separate private staff session for custom views and event link management.
 - [Private library backend](https://salvo-soccer-upload-lab.fankymalloon.chatgpt.site)
 
 Parents choose files and press **Upload**. No account, popup, or ChatGPT sign-in is required. A separate upload-only gateway obtains a five-minute ImageKit V2 token with signed destination, media-type, size and no-overwrite checks. Files transfer directly from the parent’s browser to ImageKit. Staff browsing and editing continue through the private library session.

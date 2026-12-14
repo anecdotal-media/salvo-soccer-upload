@@ -28,3 +28,5 @@
  #folder-actions .primary,.heading-actions .secondary{padding:8px 9px;font-size:12px}
  .page-heading:has(#folder-actions:not([hidden])){flex-direction:column}
 }
+.native-link{color:white;font-weight:600;font-size:13px;text-underline-offset:4px}
+@media(max-width:680px){.native-link{text-align:center;font-size:12px}}

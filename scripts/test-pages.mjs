@@ -48,3 +48,30 @@ assert.equal(home,pages,'Both public entry routes open the uploader');
 assert.ok(!home.includes('id="gallery"'));assert.ok(!home.includes('id="program"'));assert.ok(!home.includes("fetch('/api/files')"));
 const staff=await readFile(new URL('../docs/library.html',import.meta.url),'utf8');assert.ok(staff.includes('Search media'));
 console.log('Passed: event link requirement, folder-free parent flow, upload-only landing page and separate staff library.');
+
+const widgetPage=await readFile(new URL('../docs/imagekit.html',import.meta.url),'utf8');
+assert.match(staff,/salvo-soccer-upload\/imagekit\.html/);
+assert.match(widgetPage,/href="\.\/library.html"/);
+assert.match(widgetPage,/integrity="sha384-[A-Za-z0-9+/]{64}"/);
+assert.doesNotMatch(widgetPage,/__LOGO__|salvoConnection|chatgpt\.site|private_|public_|\/api\/upload-links|event=/);
+assert.doesNotMatch(home,/imagekit\.html|IKMediaLibraryWidget/);
+let settings,onReady,cleared,loaded;
+const status={hidden:false,querySelector:()=>({})};
+const widgetContext={
+  location:{pathname:'/imagekit.html',search:'?event=example',hash:'#example'},
+  history:{replaceState:(_,title,url)=>{cleared=url}},
+  window:{addEventListener:(name,fn)=>{if(name==='DOMContentLoaded')onReady=fn},
+    IKMediaLibraryWidget:class{constructor(config){assert.equal(cleared,'/imagekit.html');settings=config}}},
+  document:{querySelector:selector=>selector==='#status'?status:{addEventListener:(name,fn)=>{loaded=fn}}},
+  setTimeout:()=>0,clearTimeout:()=>{}
+};
+vm.runInNewContext(widgetPage.match(/<script>([\s\S]*?)<\/script>/)[1],widgetContext);
+onReady();
+assert.equal(settings.view,'inline');
+assert.equal(settings.mlSettings.widgetImagekitId,'anecdotal');
+assert.equal(settings.mlSettings.initialView.folderPath,'/salvo-soccer/events');
+assert.equal(settings.mlSettings.toolbar.showInsertButton,false);
+loaded();assert.equal(status.hidden,true);
+delete widgetContext.window.IKMediaLibraryWidget;
+onReady();assert.equal(status.hidden,false,'Dashboard fallback is visible if the widget cannot load');
+console.log('Passed: native ImageKit widget, account and event folder, standalone authentication and dashboard fallback.');
