@@ -6,7 +6,7 @@ Salvo Soccer media library and uploader, published on GitHub Pages with an authe
 - [Upload media](https://anecdotal-media.github.io/salvo-soccer-upload/upload.html)
 - [Private library backend](https://salvo-soccer-upload-lab.fankymalloon.chatgpt.site)
 
-ImageKit is already configured on the private backend. Choose files and **Upload** on GitHub Pages. If your browser session needs authorization, a sign-in window opens before the transfer starts; the selected files upload automatically after sign-in. Keep that window open while uploading. You can also choose **Sign in to upload** to authorize the session before selecting files. The ImageKit private key stays in the backend's secret environment.
+Parents choose files and press **Upload**. No account, popup, or ChatGPT sign-in is required. A separate upload-only gateway obtains a five-minute ImageKit V2 token with signed destination, media-type, size and no-overwrite checks. Files transfer directly from the parent’s browser to ImageKit. Staff browsing and editing continue through the private library session.
 
 ## Parent upload flow (prepared revision)
 
@@ -18,9 +18,9 @@ The homepage and `upload.html` both open the focused uploader. Staff management 
 
 Example link: `/?folder=woodbury/u12-orange&label=U12%20Orange`.
 
-`folder` is a relative path within `/salvo-soccer/test-uploads/`, beginning with a known program (`club`, `academy`, `rosemount`, `two-rivers`, `woodbury`). It accepts up to four path segments of letters, digits, underscores and hyphens. Invalid links stop instead of uploading into a fallback folder. `label` is the parent-facing destination name. Without link context the private prototype uses the existing `club` destination. Existing `program` and `team` links remain usable; use `folder` for distinct team folders.
+`folder` is a relative path within `/salvo-soccer/test-uploads/`, beginning with a known program (`club`, `academy`, `rosemount`, `two-rivers`, `woodbury`). It accepts up to four path segments of letters, digits, underscores and hyphens. Invalid links stop instead of uploading into a fallback folder. `label` is the parent-facing destination name. Without link context, uploads use the existing `club` destination. Existing `program` and `team` links remain usable; use `folder` for distinct team folders.
 
-**Access remains owner-private.** The current sign-in bridge is retained for testing; this revision does not grant parents backend access. Before distributing links, implement a public, upload-only endpoint with server-validated invitations, folder binding, limits and abuse controls. Query parameters are not authorization. Do not expose the existing library or signing endpoint as a shortcut.
+**Staff access remains owner-private.** The public parent endpoint only authorizes new uploads; it cannot list, edit, delete, or generate AI labels. Server validation binds each token to an allowed program path, 25 MB photo / 100 MB video limits, unique filenames, and no-overwrite behavior. The parent page never receives a private API key or staff credentials.
 
 Supported: JPEG, PNG, WebP, GIF, HEIC/HEIF, MP4, MOV, WebM. Photos ≤25 MB, videos ≤100 MB, 20 files/batch, two simultaneous transfers. Browser previews vary for HEIC and MOV.
 
@@ -39,7 +39,7 @@ Supported: JPEG, PNG, WebP, GIF, HEIC/HEIF, MP4, MOV, WebM. Photos ≤25 MB, vid
 
 Runtime variables: `IMAGEKIT_PRIVATE_KEY` (secret), `IMAGEKIT_PUBLIC_KEY`. No credential files are included. Never put the private key in source, a browser bundle, or `.openai/hosting.json`.
 
-The API remains owner-private. A future portal accepting uploads from other people needs membership/authorization and a server-enforced upload policy. Uploaded media has public ImageKit delivery URLs, so use sample or approved media.
+Staff APIs remain owner-private. The separate parent gateway is public and upload-only, with a server-enforced upload policy. Uploaded media has public ImageKit delivery URLs.
 
 ## Validate and package
 
@@ -82,3 +82,11 @@ Editable source lives in `web/library.html`, `web/library.css`, `web/library.js`
 ## Interface wording
 
 The library and uploader use final product wording. Program names appear in destination summaries and folder breadcrumbs; legacy storage paths and system tags stay intact for compatibility. Internal routing tags are preserved when users edit descriptive tags.
+
+## Parent upload deployment
+
+Public gateway: `https://salvo-parent-uploads.fankymalloon.chatgpt.site/api/authorize`. Source: `parent-gateway/index.js`; identity: `parent-gateway/hosting.json`. The private `POST /api/parent-authorize` accepts only the server gateway secret and issues ImageKit V2 JWTs. It does not grant a staff session.
+
+The private runtime has `PARENT_GATEWAY_SECRET`. Gateway runtime has `SALVO_PRIVATE_ORIGIN`, `SALVO_BACKEND_TOKEN`, and matching `PARENT_GATEWAY_SECRET`. All are server-side secrets. When the private Site dispatch credential rotates, update `SALVO_BACKEND_TOKEN` and redeploy the gateway.
+
+The parent endpoint allows only the GitHub Pages origin and uses no browser credentials. Throttling is best effort per running instance: 60 authorizations per source IP per 10 minutes. This is not a durable account-wide usage quota. ImageKit Upload V2 is a beta API.
