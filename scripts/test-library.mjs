@@ -50,3 +50,18 @@ assert.equal(aiContext.aiRunStatus({AITags:[{name:'Computer',confidence:99}]},pr
 assert.equal(aiContext.aiRunStatus({AITags:[{name:'Computer',confidence:99}],extensionStatus:{success:['aws-auto-tagging']}},previous),'complete');
 assert.equal(aiContext.aiRunStatus({extensionStatus:{failed:['aws-auto-tagging']}},previous),'failed');
 console.log('Passed: AI regeneration status does not mistake old labels for a completed run.');
+
+const folderContext=vm.createContext({Date});
+vm.runInContext(source.slice(source.indexOf('const accepting='),source.indexOf('function linkButtons(')),folderContext);
+const folder='/salvo-soccer/events/cup';
+const invite={name:'Cup',folder,enabled:true,expiresAt:'2099-01-01'};
+const eventFile={...asset,filePath:folder+'/game.jpg'};
+const neighboring=[{...asset,filePath:folder+'_2027/game.jpg'},{...asset,filePath:folder+'/another/game.jpg'},asset];
+const folders=folderContext.eventFolders([{...invite,enabled:false},invite,{...invite,folder:folder+'_empty',name:'Empty'}],[eventFile,...neighboring]);
+assert.equal(folders.length,2,'Distinct folders appear once, including empty destinations');
+assert.equal(folders[0].enabled,true,'Prefer an active invitation over a closed invitation');
+assert.equal(folders[0].count,1);
+assert.equal(folders[1].count,0);
+assert.equal(context.findAssets([eventFile,...neighboring],{...state,folder}).length,1,'Match the exact folder only');
+assert.equal(context.findAssets([eventFile],{...state,folder,q:'missing'}).length,0);
+console.log('Passed: event folders, file counts, duplicate invites, empty destinations and scoped search.');

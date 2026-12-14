@@ -26,23 +26,23 @@ window.salvoConnection = (() => {
     async connect() {
       ready = false;
       popup = window.open(origin + '/github-pages-bridge', 'salvo-imagekit-auth-'+Math.random().toString(36).slice(2), 'width=520,height=420');
-      if (!popup) throw new Error('Allow the sign-in window, then choose “Sign in to upload” again.');
+      if (!popup) throw new Error('Allow the sign-in window, then choose “Sign in to library” again.');
       await new Promise((resolve, reject) => {
         const started = Date.now();
         const timer = setInterval(() => {
           if (ready) { clearInterval(timer); resolve(); }
           else if (popup.closed || Date.now() - started > 120000) {
-            clearInterval(timer); reject(new Error('Complete sign-in in the opened window, then choose “Sign in to upload” again.'));
+            clearInterval(timer); reject(new Error('Complete sign-in in the opened window, then choose “Sign in to library” again.'));
           } else popup.postMessage({ channel, ping: true }, origin);
         }, 500);
       });
       popup.blur(); window.focus();
     },
     async request(path, options = {}) {
-      if (!ready || !popup || popup.closed) throw new Error('Your upload session ended. Choose Upload again to sign in and continue.');
+      if (!ready || !popup || popup.closed) throw new Error('Your library session ended. Sign in to the library again to continue.');
       const id = crypto.randomUUID();
       return new Promise((resolve, reject) => {
-        const timer = setTimeout(() => { pending.delete(id); reject(new Error('The upload service took too long to respond. Please try again.')); }, 30000);
+        const timer = setTimeout(() => { pending.delete(id); reject(new Error('The library took too long to respond. Please try again.')); }, 30000);
         pending.set(id, { resolve, reject, timer });
         popup.postMessage({ channel, id, path, method: options.method || 'GET', body: options.body }, origin);
       });
