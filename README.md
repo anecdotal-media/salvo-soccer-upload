@@ -2,7 +2,9 @@
 
 Salvo Soccer media library and uploader, published on GitHub Pages with an authenticated private backend.
 
-- [Staff uploads and library](https://anecdotal-media.github.io/salvo-soccer-upload/imagekit.html) use the [ImageKit widget](https://imagekit.io/docs/dam/embeddable-media-library-widget). Open a destination folder and choose **+ New → File Upload**. ImageKit handles sign-in and permissions.
+- [Staff uploads and library](https://anecdotal-media.github.io/salvo-soccer-upload/imagekit.html) use the [ImageKit widget](https://imagekit.io/docs/dam/embeddable-media-library-widget). The default view searches across accessible folders for photos and videos, excluding internal upload records. Choose a shortcut under **Albums** and use **+ New → File Upload** to upload there. ImageKit handles sign-in and permissions.
+
+  Album shortcuts are configured in `web/imagekit.html`. They point to the existing folders. Names and paths in this page are public, so only add labels that can be public and never include invitation tokens. New folders remain available via **Browse folders**. ImageKit controls the tiles inside its own panel, including double-click navigation. On narrow screens, scroll the panel horizontally to reach its full toolbar.
 - [Owner tools](https://anecdotal-media.github.io/salvo-soccer-upload/library.html) use the owner’s ChatGPT session. Choose **Event upload links** after signing in to create or copy a link.
 - Parents use the individual invitation the organizer provides. Keep these links private. The bare uploader address cannot accept files.
 

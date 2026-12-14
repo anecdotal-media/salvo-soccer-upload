@@ -34,14 +34,18 @@
     #albums button[aria-current]{box-shadow:inset 3px 0 #b94a13;border-radius:0 22px 22px 0}
     .help{border-top:1px solid #dbe3ea;padding:18px 14px;color:#506a7c;font-size:13px;line-height:1.6;margin:12px 0 0}
     .help b{color:#173e59;white-space:nowrap}
-    main{position:relative;flex:1;min-width:0;background:white}
+    main{position:relative;flex:1;min-width:0;background:white;container-type:inline-size;overflow:auto}
+    /* The embedded toolbar needs about 1360 CSS pixels to show all commands. */
+    @container (max-width:1360px){#widget{zoom:.90}}
+    @container (max-width:1225px){#widget{zoom:.82}}
+    @container (max-width:1116px){#widget{zoom:.80;min-width:1360px}}
     iframe{display:block}
     #widget{position:absolute;inset:0}
     #status{position:absolute;inset:0;display:grid;place-content:center;text-align:center;padding:24px;background:white;z-index:15}
     #status[hidden]{display:none}
     #status a{font-weight:bold;margin-top:10px}
     .ik-media-library-widget-loading-spinner{border-top-color:#b94a13!important}
-    @media(max-width:1080px){
+    @media(max-width:1340px){
       .workspace{flex-direction:column}
       nav{width:100%;display:flex;align-items:center;gap:4px;padding:8px 12px;border:0;border-bottom:1px solid #dbe3ea;flex-wrap:wrap;max-height:45dvh}
       nav button,summary{width:auto;font-size:13px;padding:9px 11px;gap:7px}
@@ -93,6 +97,7 @@
           <button data-folder="/salvo-soccer/events/spring_cup_2027">Spring Cup</button>
           <button data-folder="/salvo-soccer/events/summer_showcase_2027">Summer Showcase</button>
           <button data-folder="/salvo-soccer/coaches/headshots">Coaches Headshots</button>
+          <button data-folder="/salvo-soccer/test-uploads/academy">Academy</button>
           <button data-folder="/salvo-soccer/test-uploads/club">Club uploads</button>
         </div>
       </details>
@@ -116,8 +121,9 @@
       const status=document.querySelector('#status');
       const views=document.querySelector('#views');
       const albums=document.querySelector('#albums');
-      const compact=window.matchMedia('(max-width:1080px)');
+      const compact=window.matchMedia('(max-width:1340px)');
       albums.open=!compact.matches;
+      compact.addEventListener('change',()=>{albums.open=!compact.matches});
       const images='format IN ["jpg","webp","png","gif","svg","avif","ico"]';
       const videos='(format IN ["mp4","mov","webm","ts","m3u8"] OR videoDuration > 0)';
       const filters={all:'(height > 0 OR '+images+' OR '+videos+')',photos:'('+images+' OR (height > 0 AND videoDuration = 0))',videos};
@@ -149,6 +155,8 @@
           frame.addEventListener('load',()=>{clearTimeout(timeout);status.hidden=true},{once:true});
           for(const item of views.querySelectorAll('button'))item.removeAttribute('aria-current');
           button.setAttribute('aria-current','page');
+          const panel=document.querySelector('main');
+          panel.scrollLeft=0;
           if(compact.matches)albums.open=false;
         }catch{failed()}
       }

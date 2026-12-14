@@ -71,7 +71,7 @@ const status={hidden:false,querySelector:()=>({})};
 const widgetContext={
   location:{pathname:'/imagekit.html',search:'?event=example',hash:'#example'},
   history:{replaceState:(_,title,url)=>{cleared=url}},
-  window:{matchMedia:()=>({matches:false}),addEventListener:(name,fn)=>{if(name==='DOMContentLoaded')onReady=fn},
+  window:{matchMedia:()=>({matches:false,addEventListener(){}}),addEventListener:(name,fn)=>{if(name==='DOMContentLoaded')onReady=fn},
     IKMediaLibraryWidget:class{constructor(config){assert.equal(cleared,'/imagekit.html');settings=config}open(config){settings=config}}},
   document:{querySelector:selector=>selector==='#status'?status:elementsById[selector]||{addEventListener:(name,fn)=>{loaded=fn}}},
   setTimeout:()=>0,clearTimeout:()=>{}
@@ -92,7 +92,8 @@ function choose(button){
   assert.equal(button['aria-current'],'page');
   assert.equal(albumButtons.filter(b=>b['aria-current']).length,1);
 }
-assert.ok(albumButtons.length>=8);
+assert.equal(albumButtons.filter(b=>b.dataset.folder).length,7);
+assert.equal(new Set(albumButtons.map(b=>b.dataset.folder||b.dataset.view)).size,albumButtons.length);
 for(const button of albumButtons.slice(1)){
   choose(button);
   if(button.dataset.folder)assert.deepEqual(settings.mlSettings.initialView.folderPath,button.dataset.folder);
