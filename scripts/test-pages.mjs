@@ -60,21 +60,45 @@ assert.match(widgetPage,/href="\.\/library.html"/);
 assert.match(widgetPage,/integrity="sha384-[A-Za-z0-9+/]{64}"/);
 assert.doesNotMatch(widgetPage,/__LOGO__|salvoConnection|chatgpt\.site|private_|public_|\/api\/upload-links|event=/);
 assert.doesNotMatch(home,/imagekit\.html|IKMediaLibraryWidget/);
-let settings,onReady,cleared,loaded;
+let settings,onReady,cleared,loaded,navigate;
+const albumButtons=Array.from(widgetPage.matchAll(/<button data-(view|folder)="([^"]+)"/g),([,key,value])=>({
+  dataset:{[key]:value},setAttribute(name,value){this[name]=value},removeAttribute(name){delete this[name]}
+}));
+const views={querySelector:()=>albumButtons[0],querySelectorAll:()=>albumButtons,addEventListener:(name,fn)=>{navigate=fn}};
+const albums={};
+const elementsById={'#views':views,'#albums':albums};
 const status={hidden:false,querySelector:()=>({})};
 const widgetContext={
   location:{pathname:'/imagekit.html',search:'?event=example',hash:'#example'},
   history:{replaceState:(_,title,url)=>{cleared=url}},
-  window:{addEventListener:(name,fn)=>{if(name==='DOMContentLoaded')onReady=fn},
-    IKMediaLibraryWidget:class{constructor(config){assert.equal(cleared,'/imagekit.html');settings=config}}},
-  document:{querySelector:selector=>selector==='#status'?status:{addEventListener:(name,fn)=>{loaded=fn}}},
+  window:{matchMedia:()=>({matches:false}),addEventListener:(name,fn)=>{if(name==='DOMContentLoaded')onReady=fn},
+    IKMediaLibraryWidget:class{constructor(config){assert.equal(cleared,'/imagekit.html');settings=config}open(config){settings=config}}},
+  document:{querySelector:selector=>selector==='#status'?status:elementsById[selector]||{addEventListener:(name,fn)=>{loaded=fn}}},
   setTimeout:()=>0,clearTimeout:()=>{}
 };
 vm.runInNewContext(widgetPage.match(/<script>([\s\S]*?)<\/script>/)[1],widgetContext);
 onReady();
 assert.equal(settings.view,'inline');
 assert.equal(settings.mlSettings.widgetImagekitId,'anecdotal');
-assert.equal(settings.mlSettings.initialView.folderPath,'/salvo-soccer/events');
+const initial=settings.mlSettings.initialView.searchQuery;
+assert.match(initial,/type = "file"/);
+assert.match(initial,/jpg/);assert.match(initial,/mp4/);
+assert.match(initial,/NOT IN .*salvo-upload-link-record/);
+assert.doesNotMatch(initial,/path/i);
+assert.equal(albums.open,true);
+function choose(button){
+  navigate({target:{closest:()=>button}});
+  assert.equal(settings.mlSettings.widgetImagekitId,'anecdotal');
+  assert.equal(button['aria-current'],'page');
+  assert.equal(albumButtons.filter(b=>b['aria-current']).length,1);
+}
+assert.ok(albumButtons.length>=8);
+for(const button of albumButtons.slice(1)){
+  choose(button);
+  if(button.dataset.folder)assert.deepEqual(settings.mlSettings.initialView.folderPath,button.dataset.folder);
+  else assert.match(settings.mlSettings.initialView.searchQuery,/salvo-upload-link-record/);
+}
+choose(albumButtons[0]);assert.equal(settings.mlSettings.initialView.searchQuery,initial);
 assert.equal(settings.mlSettings.toolbar.showInsertButton,false);
 loaded();assert.equal(status.hidden,true);
 delete widgetContext.window.IKMediaLibraryWidget;

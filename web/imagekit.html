@@ -10,77 +10,153 @@
   <title>ImageKit Library · Salvo Soccer</title>
   <style>
     *{box-sizing:border-box}
-    body{margin:0;background:#f1f4f5;color:#173e59;font:15px/1.5 Arial,Helvetica,sans-serif;display:flex;flex-direction:column;height:100vh;height:100dvh}
-    header{display:flex;align-items:center;gap:24px;background:#173e59;color:#fff;padding:12px 28px;flex-wrap:wrap}
+    body{margin:0;background:#f3f6f8;color:#173e59;font:14px/1.45 Arial,Helvetica,sans-serif;display:flex;flex-direction:column;height:100vh;height:100dvh}
+    header{display:flex;align-items:center;gap:24px;background:#173e59;color:#fff;padding:12px 26px}
     .brand{display:flex;align-items:center;gap:12px;margin-right:auto}
-    .brand img{background:white;border-radius:4px;object-fit:contain;padding:3px;width:42px;height:52px}
+    .brand img{background:white;border-radius:4px;object-fit:contain;padding:3px;width:40px;height:48px}
     strong{display:block;letter-spacing:.01em;font-size:17px}
     .brand span{display:block;font-size:13px;color:#d9e4eb}
     a{color:inherit;text-underline-offset:3px}
-    a:focus-visible{outline:3px solid #ed8a55;outline-offset:3px}
-    nav{display:flex;align-items:center;gap:4px;font-size:14px;font-weight:600}
-    nav a{text-decoration:none;padding:9px 14px;border-radius:6px}
-    nav a:hover{background:#275575}
-    nav a[aria-current]{background:#fff;color:#173e59}
-    .dashboard{font-size:13px}
-    main{position:relative;flex:1;min-height:540px;background:white}
+    :focus-visible{outline:3px solid #d76628;outline-offset:2px}
+    header a{font-size:13px;color:#f3f6f8}
+    .workspace{display:flex;min-height:0;flex:1}
+    nav{width:238px;flex:none;padding:22px 14px;overflow-y:auto;border-right:1px solid #dbe3ea}
+    nav button,summary{display:flex;align-items:center;gap:12px;text-align:left;padding:12px 14px;background:none;color:#314f65;cursor:pointer;width:100%;border:0;font:inherit;border-radius:22px}
+    nav svg{width:19px;height:19px;flex:none;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round}
+    nav button:hover,summary:hover{background:#e7edf2}
+    nav button[aria-current]{background:#d9e8f3;color:#123d5a;font-weight:700}
+    details{border-top:1px solid #dbe3ea;margin:15px 0;padding-top:12px}
+    summary{list-style:none;font-weight:700}
+    summary::-webkit-details-marker{display:none}
+    summary::after{content:"";width:6px;height:6px;border:solid currentColor;border-width:0 1.5px 1.5px 0;transform:rotate(-45deg);margin-left:auto;margin-right:5px}
+    details[open] summary::after{transform:rotate(45deg)}
+    #albums button{padding:11px 10px 11px 45px;font-size:13px;line-height:1.5;overflow-wrap:anywhere}
+    #albums button[aria-current]{box-shadow:inset 3px 0 #b94a13;border-radius:0 22px 22px 0}
+    .help{border-top:1px solid #dbe3ea;padding:18px 14px;color:#506a7c;font-size:13px;line-height:1.6;margin:12px 0 0}
+    .help b{color:#173e59;white-space:nowrap}
+    main{position:relative;flex:1;min-width:0;background:white}
     iframe{display:block}
     #widget{position:absolute;inset:0}
-    #status{position:absolute;inset:0;display:grid;place-content:center;text-align:center;padding:24px}
+    #status{position:absolute;inset:0;display:grid;place-content:center;text-align:center;padding:24px;background:white;z-index:15}
     #status[hidden]{display:none}
     #status a{font-weight:bold;margin-top:10px}
     .ik-media-library-widget-loading-spinner{border-top-color:#b94a13!important}
-    @media(max-width:870px){
-      header{padding:10px 14px;gap:10px}
-      .brand{flex:1;min-width:0}
-      .brand img{height:42px;width:34px}
-      strong{font-size:15px}
-      .brand span,.dashboard{font-size:12px}
-      nav{order:3;width:100%;font-size:13px}
-      nav a{flex:1;text-align:center;padding:7px 4px}
+    @media(max-width:1080px){
+      .workspace{flex-direction:column}
+      nav{width:100%;display:flex;align-items:center;gap:4px;padding:8px 12px;border:0;border-bottom:1px solid #dbe3ea;flex-wrap:wrap;max-height:45dvh}
+      nav button,summary{width:auto;font-size:13px;padding:9px 11px;gap:7px}
+      details{margin:0;padding:0;border:0}
+      details[open]{width:100%;order:5}
+      #albums>div{display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr))}
+      #albums button{padding:10px 12px}
+      .help{display:none}
+      main{min-height:380px}
+    }
+    @media(max-width:650px){
+      header{padding:10px 13px;gap:14px}
+      .brand{gap:8px}
+      .brand img{height:40px;width:31px}
+      strong{font-size:14px}
+      .brand span,header a{font-size:12px}
+      header .dashboard{display:none}
+      nav{padding:6px 8px;gap:2px}
+      nav button,summary{font-size:12px;padding:9px}
+      nav svg{width:16px;height:16px}
+      nav button[data-view="photos"] svg,nav button[data-view="videos"] svg{display:none}
     }
   </style>
 </head>
 <body>
   <header>
-    <div class="brand"><img src="__LOGO__" alt=""><div><strong>SALVO SOCCER</strong><span>Open a folder, then choose <b>+ New → File Upload</b></span></div></div>
-    <nav aria-label="Library views">
-      <a href="./library.html">Owner tools</a>
-      <a href="./imagekit.html" aria-current="page">ImageKit library</a>
-    </nav>
+    <div class="brand"><img src="__LOGO__" alt=""><div><strong>SALVO SOCCER</strong><span>Media library</span></div></div>
+    <a href="./library.html">Owner tools</a>
     <a class="dashboard" href="https://imagekit.io/dashboard/media-library" target="_blank" rel="noopener noreferrer">Open ImageKit ↗</a>
   </header>
-  <main aria-label="ImageKit media library">
-    <div id="widget"></div>
-    <div id="status" role="status"><span>Loading ImageKit…</span><a href="https://imagekit.io/dashboard/media-library" target="_blank" rel="noopener noreferrer">Open ImageKit directly ↗</a></div>
-  </main>
+  <div class="workspace">
+    <nav id="views" aria-label="Library views">
+      <button data-view="all" aria-current="page">
+        <svg aria-hidden="true" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>
+        All photos &amp; videos
+      </button>
+      <button data-view="photos">
+        <svg aria-hidden="true" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="9.5" r="1.6"/><path d="m4 18 5-4 3 2 5-6 4 5"/></svg>
+        Photos
+      </button>
+      <button data-view="videos">
+        <svg aria-hidden="true" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m10 9 5 3-5 3z"/></svg>
+        Videos
+      </button>
+      <details id="albums" open>
+        <summary><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 7V5a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v2"/><rect x="2" y="7" width="20" height="14" rx="2"/><path d="m2 18 5-5 4 4 5-6 6 6"/></svg>Albums</summary>
+        <div>
+          <button data-folder="/salvo-soccer/events/winter_kickoff_2027">Winter Kickoff</button>
+          <button data-folder="/salvo-soccer/events/spring_cup_2027">Spring Cup</button>
+          <button data-folder="/salvo-soccer/events/summer_showcase_2027">Summer Showcase</button>
+          <button data-folder="/salvo-soccer/coaches/headshots">Coaches Headshots</button>
+          <button data-folder="/salvo-soccer/test-uploads/club">Club uploads</button>
+        </div>
+      </details>
+      <button data-folder="/salvo-soccer">
+        <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M2 7V5a2 2 0 0 1 2-2h5l3 3h8a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2zM2 9h20"/></svg>
+        Browse folders
+      </button>
+      <p class="help">To upload, open an album and choose <b>+ New → File Upload</b>.</p>
+    </nav>
+    <main aria-label="ImageKit media library">
+      <div id="widget"></div>
+      <div id="status" role="status"><span>Loading ImageKit…</span><a href="https://imagekit.io/dashboard/media-library" target="_blank" rel="noopener noreferrer">Open ImageKit directly ↗</a></div>
+    </main>
+  </div>
   <script src="https://unpkg.com/imagekit-media-library-widget@2.5.0/dist/imagekit-media-library-widget.min.js"
           integrity="sha384-45fe7GNCR7xb1lNlNFJS7ldFgkiB9I6yUqe8FjNWKUX3qaa5k4coykCs2mvNElNT" crossorigin="anonymous" defer></script>
   <script>
-    // The widget includes the host URL in its login flow. Never forward query strings or fragments.
+    // ImageKit forwards the host address to its login page.
     if(location.search || location.hash)history.replaceState(null,'',location.pathname);
     window.addEventListener('DOMContentLoaded',()=>{
       const status=document.querySelector('#status');
+      const views=document.querySelector('#views');
+      const albums=document.querySelector('#albums');
+      const compact=window.matchMedia('(max-width:1080px)');
+      albums.open=!compact.matches;
+      const images='format IN ["jpg","webp","png","gif","svg","avif","ico"]';
+      const videos='(format IN ["mp4","mov","webm","ts","m3u8"] OR videoDuration > 0)';
+      const filters={all:'(height > 0 OR '+images+' OR '+videos+')',photos:'('+images+' OR (height > 0 AND videoDuration = 0))',videos};
+      function settings(button){
+        const initialView=button.dataset.folder?{folderPath:button.dataset.folder}:{
+          searchQuery:'type = "file" AND '+filters[button.dataset.view]+' AND tags NOT IN ["salvo-upload-link-record"]'
+        };
+        return {widgetImagekitId:'anecdotal',initialView,
+          toolbar:{showCloseButton:false,showInsertButton:false,showAccountSwitcher:false}};
+      }
+      let widget,timeout;
       const failed=()=>{
         status.hidden=false;
         status.querySelector('span').textContent='ImageKit couldn’t load here. Refresh this page or open the dashboard.';
       };
-      try{
-        new window.IKMediaLibraryWidget({
-          container:'#widget', view:'inline', renderOpenButton:false,
-          dimensions:{width:'100%',height:'100%'},
-          mlSettings:{
-            widgetImagekitId:'anecdotal',
-            initialView:{folderPath:'/salvo-soccer/events'},
-            toolbar:{showCloseButton:false,showInsertButton:false,showAccountSwitcher:false}
-          }
-        });
-        const frame=document.querySelector('#widget iframe');
-        if(!frame)throw new Error('Widget unavailable');
-        status.hidden=true;
-        const timeout=setTimeout(failed,20000);
-        frame.addEventListener('load',()=>{clearTimeout(timeout);status.hidden=true},{once:true});
-      }catch{failed()}
+      function show(button){
+        clearTimeout(timeout);
+        try{
+          const mlSettings=settings(button);
+          if(widget)widget.open({mlSettings});
+          else widget=new window.IKMediaLibraryWidget({
+            container:'#widget',view:'inline',renderOpenButton:false,
+            dimensions:{width:'100%',height:'100%'},mlSettings
+          });
+          const frame=document.querySelector('#widget iframe');
+          if(!frame)throw new Error('Widget unavailable');
+          status.hidden=true;
+          timeout=setTimeout(failed,20000);
+          frame.addEventListener('load',()=>{clearTimeout(timeout);status.hidden=true},{once:true});
+          for(const item of views.querySelectorAll('button'))item.removeAttribute('aria-current');
+          button.setAttribute('aria-current','page');
+          if(compact.matches)albums.open=false;
+        }catch{failed()}
+      }
+      views.addEventListener('click',e=>{
+        const button=e.target.closest('button');
+        if(button)show(button);
+      });
+      show(views.querySelector('[data-view="all"]'));
     });
   </script>
 </body>
