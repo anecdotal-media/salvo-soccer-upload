@@ -1,3 +1,4 @@
+const albumPage = __ALBUM_PAGE__;
 const page = __UPLOAD_PAGE__;
 const libraryPage = __LIBRARY_PAGE__;
 const pagesBridge = __BRIDGE_PAGE__;
@@ -32,6 +33,14 @@ export default {
   if(path==='/api/upload-links/bootstrap'){
    if(request.method!=='POST'||!equalSecret(request.headers.get('X-Salvo-Parent-Secret'),env.PARENT_GATEWAY_SECRET))return json({error:'Not authorized.'},401);
    try{const body=await bodyOf(request);if(body.action==='list')return json(await listUploadLinks(env));if(body.action!=='create')return json({error:'Unsupported operation.'},400);return json(await changeUploadLink(body,env));}catch(error){return json({error:error.message},400)}
+  }
+  if(path==='/imagekit'){
+   if(!request.headers.get('oai-authenticated-user-id'))return json({error:'Sign in to access the library.'},401);
+   if(!['GET','HEAD'].includes(request.method))return json({error:'Method not allowed'},405);
+   return new Response(request.method==='HEAD'?null:albumPage,{headers:{
+    'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store','Referrer-Policy':'no-referrer',
+    'X-Content-Type-Options':'nosniff','Content-Security-Policy':"default-src 'self'; script-src 'self' 'unsafe-inline' https://unpkg.com; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-src https://eml.imagekit.io https://imagekit.io https://*.imagekit.io; connect-src 'self'; base-uri 'none'; object-src 'none'; frame-ancestors 'none'"
+   }});
   }
   if(path==='/github-pages-bridge'){
    if(request.method!=='GET')return new Response('Method not allowed',{status:405});

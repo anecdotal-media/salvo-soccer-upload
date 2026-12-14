@@ -7,7 +7,7 @@ function albumControls(show){
   const session=window.salvoConnection;
   const original=new Map([...tree.querySelectorAll('[data-folder]')].map(b=>[b.dataset.folder,b.textContent]));
   const labels=new Map([...original,[root,'Salvo Soccer'],[root+'/test-uploads','Programs']]);
-  const expanded=new Set([root+'/events',root+'/test-uploads',root+'/coaches']);
+  const expanded=new Set([root+'/events',root+'/test-uploads',root+'/coaches',root+'/branding',root+'/branding/logos']);
   const parentOf=path=>path.slice(0,path.lastIndexOf('/'));
   const title=path=>labels.get(path)||path.split('/').pop().replace(/[_-]+/g,' ').replace(/\b\w/g,c=>c.toUpperCase());
   const trail=folder=>folder===root?title(root):folder.slice(root.length+1).split('/').map((_,i,parts)=>title(root+'/'+parts.slice(0,i+1).join('/'))).join(' › ');
@@ -97,6 +97,7 @@ function albumControls(show){
       if(!session.isReady()){
         message('Finish owner sign-in in the other window, then return here.');
         await session.connect();
+        refreshPending=true;
       }
       if(current===revision){
         $('#owner-note').hidden=true;
@@ -104,7 +105,7 @@ function albumControls(show){
       }
     }catch(err){
       if(current===revision)message(err.message||'Please try again.');
-    }finally{if(current===revision)setBusy(false)}
+    }finally{if(current===revision)setBusy(false);if(refreshPending)refreshAlbums()}
   }
   async function copy(url){
     try{
@@ -135,17 +136,57 @@ function albumControls(show){
       await copy(result.url);
     });
   }
-  function sync(){
-    run(async current=>{
-      message('Loading folders from ImageKit…');
+  // Keep private folder names in memory and only read them in a signed-in session.
+  // Background updates must never open a login window or interrupt an edit.
+  const notice=$('#album-status');
+  let reading=false,refreshPending=false,lastRead=0,treeVersion=0,lastTree='';
+  let wasConnected=session.isReady();
+  async function refreshAlbums(){
+    if(document.hidden)return;
+    if(!session.isReady()){
+      if(wasConnected){
+        wasConnected=false;
+        treeVersion++;
+        lastTree='';
+        renderTree(original.keys());
+        notice.textContent='Owner session ended. Showing standard albums.';
+        notice.hidden=false;
+      }
+      return;
+    }
+    wasConnected=true;
+    if(reading||busy||dialog.open){refreshPending=true;return}
+    refreshPending=false;
+    reading=true;
+    lastRead=Date.now();
+    const version=treeVersion;
+    try{
       const paths=await request('/api/albums');
-      if(!current())return;
-      if(!paths.length)throw new Error('No Salvo folders were returned. Your current shortcuts are unchanged.');
+      if(!Array.isArray(paths)||!paths.every(path=>typeof path==='string'&&path.startsWith(root+'/')&&!path.startsWith(root+'/_system/')))
+        throw new Error('Invalid folder list');
+      if(version!==treeVersion||dialog.open||busy||!session.isReady()){refreshPending=true;return}
+      notice.hidden=true;
+      const key=JSON.stringify(paths);
+      if(key===lastTree)return;
+      const focus=document.activeElement;
+      const focusedPath=focus?.dataset?.folder;
       renderTree(paths);
-      $('#albums').open=true;
-      dialog.close();
-    });
+      lastTree=key;
+      if(focusedPath&&buttons.has(focusedPath))buttons.get(focusedPath).focus({preventScroll:true});
+    }catch{
+      notice.textContent='Couldn’t refresh albums. Retrying automatically.';
+      notice.hidden=false;
+    }finally{reading=false}
   }
+  function checkAlbums(){
+    if(refreshPending||Date.now()-lastRead>3000)refreshAlbums();
+  }
+  dialog.addEventListener('close',()=>{if(refreshPending)refreshAlbums()});
+  window.addEventListener('focus',checkAlbums);
+  window.addEventListener('online',checkAlbums);
+  document.addEventListener('visibilitychange',checkAlbums);
+  $('#albums').addEventListener('toggle',()=>{if($('#albums').open)checkAlbums()});
+  window.setInterval(refreshAlbums,30000);
   function createAlbum(){
     const name=$('#album-name').value.trim(),location=parent.value;
     if(!name){$('#album-name').focus();message('Enter an album name.');return}
@@ -154,6 +195,7 @@ function albumControls(show){
       const {folder}=await request('/api/albums',{name,parent:location});
       if(!current())return;
       for(let path=location;path!==root;path=parentOf(path))expanded.add(path);
+      treeVersion++;lastTree='';
       labels.set(folder,name);
       renderTree([...buttons.keys(),folder]);
       $('#albums').open=true;
@@ -168,23 +210,23 @@ function albumControls(show){
     clearLink();message('');$('#manage-links').hidden=true;
     $('#album-fields').hidden=!creating;
     $('#album-name').value='';parent.value=kind==='sub'?selected:root;
-    $('#album-title').textContent=creating?(kind==='sub'?'New subfolder':'New album'):kind==='sync'?'Sync albums':'Upload link';
+    $('#album-title').textContent=creating?(kind==='sub'?'New subfolder':'New album'):'Upload link';
     $('#album-info').textContent=creating?'Creates an ImageKit folder. Upload invitations are optional.':
-      kind==='sync'?'Refresh the sidebar from your Salvo folders, including empty albums.':trail(target);
+      trail(target);
     $('#owner-note').hidden=session.isReady();
     action(creating?(session.isReady()?'Create folder':'Sign in & create folder'):session.isReady()?'Continue':'Sign in with ChatGPT',
-      creating?createAlbum:kind==='sync'?sync:()=>invitation());
+      creating?createAlbum:()=>invitation());
     dialog.showModal();
     if(creating)$('#album-name').focus();
-    else if(session.isReady()){if(kind==='sync')sync();else invitation()}
+    else if(session.isReady())invitation();
   }
   $('#album-name').addEventListener('keydown',e=>{
     if(e.key==='Enter'&&!busy){e.preventDefault();createAlbum()}
   });
   $('#new-album').onclick=()=>open('new');
   $('#subalbum').onclick=()=>open('sub');
-  $('#sync-albums').onclick=()=>open('sync');
   $('#copy-link').onclick=()=>open('link');
   renderTree(original.keys());
+  refreshAlbums();
   return select;
 }

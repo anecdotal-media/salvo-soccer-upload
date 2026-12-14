@@ -103,7 +103,17 @@ function choose(button){
   assert.equal(button['aria-current'],'page');
   assert.equal(albumButtons.filter(b=>b['aria-current']).length,1);
 }
-assert.equal(albumButtons.filter(b=>b.dataset.folder).length,7);
+assert.equal(albumButtons.filter(b=>b.dataset.folder).length,10);
+assert.doesNotMatch(widgetPage,/sync-albums|↻ Sync|Use Sync/);
+assert.match(widgetPage,/branding\/logos\/wide/);
+assert.match(widgetPage,/branding\/logos\/tall/);
+assert.match(widgetPage,/branding\/fonts/);
+assert.equal((await app.fetch(new Request(base+'/imagekit'),{})).status,401);
+const ownerHtml=await (await app.fetch(new Request(base+'/imagekit',{headers:{'oai-authenticated-user-id':'owner'}}),{})).text();
+assert.match(ownerHtml,/cache:'no-store'/);
+assert.match(ownerHtml,/refreshAlbums/);
+assert.doesNotMatch(ownerHtml,/window.open\(|id="owner-view"|__ALBUM_PAGE__|__LOGO__|ALBUM_SCRIPT|sync-albums/);
+assert.match(await (await app.fetch(new Request(base+'/library'),{})).text(),/href="\/imagekit"/);
 assert.equal(new Set(albumButtons.map(b=>b.dataset.folder||b.dataset.view)).size,albumButtons.length);
 for(const button of albumButtons.slice(1)){
   choose(button);
@@ -116,3 +126,42 @@ loaded();assert.equal(status.hidden,true);
 delete widgetContext.window.IKMediaLibraryWidget;
 onReady();assert.equal(status.hidden,false,'Dashboard fallback is visible if the widget cannot load');
 console.log('Passed: native ImageKit widget, account and event folder, standalone authentication and dashboard fallback.');
+
+// Exercise live changes independently from the cross-origin ImageKit widget.
+const albumSource=await readFile(new URL('../web/albums.js',import.meta.url),'utf8');
+const nodes=new Map();
+class MockNode {
+  constructor(){this.dataset={};this.children=[];this.listeners={}}
+  addEventListener(type,fn){this.listeners[type]=fn}
+  replaceChildren(...kids){this.children=kids}
+  append(...kids){this.children.push(...kids)}
+  add(kid){this.append(kid)}
+  setAttribute(key,value){this[key]=value}
+  querySelectorAll(){return albumButtons.filter(b=>b.dataset.folder?.startsWith('/salvo-soccer/'))}
+  paths(){return [this.dataset.folder,...this.children.flatMap(c=>c.paths())].filter(Boolean)}
+}
+const getNode=id=>{if(!nodes.has(id))nodes.set(id,new MockNode());return nodes.get(id)};
+let active=false,reads=0,poll,broken=false,folderPaths=['/salvo-soccer/branding/fonts'];
+const albumWindow={
+  salvoConnection:{isReady:()=>active,async request(path){
+    assert.equal(path,'/api/albums');reads++;
+    return Response.json(folderPaths,{status:broken?502:200});
+  }},
+  setInterval(fn,ms){assert.equal(ms,30000);poll=fn},addEventListener(){}
+};
+const albumDocument={querySelector:getNode,createElement:()=>new MockNode(),addEventListener(){}};
+vm.runInNewContext(albumSource+'\nalbumControls(()=>{})',{window:albumWindow,document:albumDocument,Option:MockNode});
+const list=()=>getNode('#album-tree').paths();
+await poll();assert.equal(reads,0);assert.ok(list().includes('/salvo-soccer/branding/logos/wide'));
+active=true;await poll();assert.equal(reads,1);assert.ok(!list().includes('/salvo-soccer/branding/logos/wide'));
+const sameTree=getNode('#album-tree').children;
+await poll();assert.equal(getNode('#album-tree').children,sameTree);
+const newPath='/salvo-soccer/branding/guidelines';
+folderPaths.push(newPath);
+getNode('#album-dialog').open=true;await poll();assert.ok(!list().includes(newPath));
+getNode('#album-dialog').open=false;await poll();assert.ok(list().includes(newPath));
+folderPaths=[];broken=true;await poll();assert.ok(list().includes(newPath));assert.equal(getNode('#album-status').hidden,false);
+broken=false;albumDocument.hidden=true;await poll();assert.ok(list().includes(newPath));
+albumDocument.hidden=false;await poll();assert.equal(list().length,0);assert.equal(getNode('#album-status').hidden,true);
+active=false;await poll();assert.ok(list().includes('/salvo-soccer/branding/fonts'));
+console.log('Passed: live folder updates, closed sessions, quiet retries, editing, hidden tabs and stable navigation.');

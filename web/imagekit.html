@@ -83,7 +83,7 @@
     #albums .album-row>button[aria-current]{background:#d9e8f3;box-shadow:inset 3px 0 #b94a13}
     #albums .album-tools{display:flex;gap:6px;margin:2px 4px 10px}
     #albums #new-album{background:#173e59;color:white;justify-content:center;font-weight:700}
-    #albums #sync-albums{width:auto;white-space:nowrap;border:1px solid #bccfd9}
+    #album-status{font-size:12px;color:#784118;padding:0 10px}
     #albums #new-album:hover{background:#275575}
     #all-folders{font-size:13px;border-top:1px solid #dbe3ea;border-radius:0;font-weight:600}
     .help{padding:10px 14px;border:0;margin:0;font-size:12px}
@@ -126,6 +126,7 @@
 <body>
   <header>
     <div class="brand"><img src="__LOGO__" alt=""><div><strong>SALVO SOCCER</strong><span>Media library</span></div></div>
+    <a href="https://salvo-soccer-upload-lab.fankymalloon.chatgpt.site/imagekit" id="owner-view" title="Sign in as owner to see live folder updates">Owner sign-in</a>
     <a href="./library.html">Owner tools</a>
     <a class="dashboard" href="https://imagekit.io/dashboard/media-library" target="_blank" rel="noopener noreferrer">Open ImageKit ↗</a>
   </header>
@@ -147,12 +148,15 @@
         <summary><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 7V5a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v2"/><rect x="2" y="7" width="20" height="14" rx="2"/><path d="m2 18 5-5 4 4 5-6 6 6"/></svg>Albums</summary>
         <div class="album-tools">
           <button id="new-album">＋ New album</button>
-          <button id="sync-albums" title="Refresh album list from ImageKit">↻ Sync</button>
         </div>
+        <p id="album-status" role="status" hidden></p>
         <div id="album-tree">
           <button data-folder="/salvo-soccer/events/winter_kickoff_2027">Winter Kickoff</button>
           <button data-folder="/salvo-soccer/events/spring_cup_2027">Spring Cup</button>
           <button data-folder="/salvo-soccer/events/summer_showcase_2027">Summer Showcase</button>
+          <button data-folder="/salvo-soccer/branding/fonts">Fonts</button>
+          <button data-folder="/salvo-soccer/branding/logos/tall">Tall</button>
+          <button data-folder="/salvo-soccer/branding/logos/wide">Wide</button>
           <button data-folder="/salvo-soccer/coaches/headshots">Coaches Headshots</button>
           <button data-folder="/salvo-soccer/test-uploads/academy">Academy</button>
           <button data-folder="/salvo-soccer/test-uploads/club">Club uploads</button>
@@ -162,7 +166,7 @@
         <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M2 7V5a2 2 0 0 1 2-2h5l3 3h8a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2zM2 9h20"/></svg>
         All Salvo folders
       </button>
-      <p class="help">Use Sync to load new folders. To upload, open an album and choose <b>+ New → File Upload</b>.</p>
+      <p class="help">To upload, open an album and choose <b>+ New → File Upload</b>.</p>
     </nav>
     <div class="library-pane">
       <section id="album-bar" aria-label="Selected sidebar album" hidden>
@@ -186,7 +190,7 @@
       <label>Album name<input id="album-name" maxlength="60" autocomplete="off" placeholder="e.g. Branding"></label>
       <label>Inside<select id="album-parent"></select></label>
     </div>
-    <p id="owner-note">This action requires owner sign-in with ChatGPT. Keep the sign-in window open while managing albums.</p>
+    <p id="owner-note">Sign in with ChatGPT as the owner to manage albums and upload links. Keep the sign-in window open for live folder updates.</p>
     <div id="link-result" hidden>
       <label>Upload link<input id="invitation" readonly autocomplete="off" spellcheck="false"></label>
       <p id="link-expiry"></p>

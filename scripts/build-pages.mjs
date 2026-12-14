@@ -58,6 +58,7 @@ await copyFile(new URL('../web/favicon.png', import.meta.url), new URL('../docs/
 await writeFile(new URL('../docs/upload.html', import.meta.url), html);
 await writeFile(new URL('../docs/index.html', import.meta.url), html);
 let library=await(await app.fetch(new Request(origin+'/library'),{})).text();
+library=library.replaceAll('href="/imagekit"', 'href="https://anecdotal-media.github.io/salvo-soccer-upload/imagekit.html"');
 library=library.replace(/href="data:image\/png;base64,[^"]+"/g, 'href="./favicon.png"');
 library=library.replace('<script type=\"module\">','<script>'+client+'</script><script type=\"module\">');
 await writeFile(new URL('../docs/library.html',import.meta.url),library);
