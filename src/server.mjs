@@ -1,6 +1,7 @@
 const page = __UPLOAD_PAGE__;
 const libraryPage = __LIBRARY_PAGE__;
 const pagesBridge = __BRIDGE_PAGE__;
+__PARENT_POLICY__
 const json=(data,status=200)=>Response.json(data,{status,headers:{'Cache-Control':'no-store','X-Content-Type-Options':'nosniff'}});
 const idPattern=/^[a-f0-9]{24}$/i;
 const shape=asset=>Object.fromEntries(['fileId','name','url','thumbnail','size','width','height','fileType','filePath','tags','AITags','description','createdAt','updatedAt','isPrivateFile','customMetadata','extensionStatus'].filter(key=>asset[key]!==undefined).map(key=>[key,asset[key]]));
@@ -14,6 +15,20 @@ async function bodyOf(request){const text=await request.text();if(text.length>16
 export default {
  async fetch(request,env){
   const url=new URL(request.url),path=url.pathname;
+  if(path==='/api/parent-authorize'){
+   if(request.method!=='POST')return json({error:'Method not allowed'},405);
+   const supplied=request.headers.get('X-Salvo-Parent-Secret')||'',secret=env.PARENT_GATEWAY_SECRET||'';
+   if(!secret||supplied.length!==secret.length||Array.from(secret).reduce((difference,char,index)=>difference|(char.charCodeAt(0)^supplied.charCodeAt(index)),0))return json({error:'Upload authorization required.'},401);
+   if(!env.IMAGEKIT_PRIVATE_KEY||!env.IMAGEKIT_PUBLIC_KEY)return json({error:'Uploads are unavailable.'},503);
+   let fields;try{fields=parentPayload(await bodyOf(request))}catch(error){return json({error:error.message},400)}
+   const encode=value=>btoa(String.fromCharCode(...new TextEncoder().encode(JSON.stringify(value)))).replace(/=/g,'').replace(/\+/g,'-').replace(/\//g,'_');
+   const now=Math.floor(Date.now()/1000),header=encode({alg:'HS256',typ:'JWT',kid:env.IMAGEKIT_PUBLIC_KEY});
+   const payload=encode({...fields,iat:now,exp:now+300,jti:crypto.randomUUID()});
+   const key=await crypto.subtle.importKey('raw',new TextEncoder().encode(env.IMAGEKIT_PRIVATE_KEY),{name:'HMAC',hash:'SHA-256'},false,['sign']);
+   const signature=new Uint8Array(await crypto.subtle.sign('HMAC',key,new TextEncoder().encode(header+'.'+payload)));
+   const encoded=btoa(String.fromCharCode(...signature)).replace(/=/g,'').replace(/\+/g,'-').replace(/\//g,'_');
+   return json({fields,token:header+'.'+payload+'.'+encoded});
+  }
   if(path==='/github-pages-bridge'){
    if(request.method!=='GET')return new Response('Method not allowed',{status:405});
    if(!request.headers.get('oai-authenticated-user-id'))return json({error:'Sign in to access the library.'},401);

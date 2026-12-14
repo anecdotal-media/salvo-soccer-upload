@@ -17,72 +17,27 @@ await listener({...event,source:{}});assert.equal(calls,0);
 await listener({...event,data:{...event.data,path:'/api/delete'}});assert.equal(calls,0);
 await listener(event);assert.equal(calls,1);assert.equal(messages[0].origin,event.origin);assert.equal(messages[0].body.body.token,'sample-token');
 const pages=await readFile(new URL('../docs/upload.html',import.meta.url),'utf8');
-assert.ok(pages.includes('window.SALVO_PAGES = true'));
-assert.ok(pages.includes('Sign in to upload'));
+assert.ok(!pages.includes('window.open('),'Parent uploads never open a login window');
+assert.ok(!pages.includes('salvoConnection'),'Parent uploads do not use the staff session bridge');
 assert.ok(!pages.includes('private_'),'Pages must not include private credentials');
-assert.ok(pages.includes("const fetch = window.salvoConnection.request;"));
-console.log('Passed: bridge authentication, allowed origin/opener, route allowlist, response targeting, Pages credential isolation.');
+assert.ok(pages.includes('https://upload.imagekit.io/api/v2/files/upload'));
+console.log('Passed: staff bridge origin/opener restrictions and parent upload separation.');
 
-// Regress the reported 0-of-0 failure: authorization must happen before Uppy starts.
-const elements = new Map();
-const element = selector => {
-  if (!elements.has(selector)) elements.set(selector, {
-    value: selector === '#program' ? 'club' : '', textContent: '', disabled: false,
-    className: '', listeners: {},
-    addEventListener(type, listener, capture) { this.listeners[type] = { listener, capture }; },
-    remove() {}, replaceChildren() {}, classList: { add() {} }
-  });
-  return elements.get(selector);
-};
-let ready = false, authorize, authorizationCalls = 0, transfers = 0, retries = 0;
-const selectedFiles = [{ id: 'selected-photo', name: 'Mac Photo.png' }];
-let uploader;
-class TestUppy {
-  constructor() { uploader = this; }
-  use() { return this; }
-  addPreProcessor() {}
-  on() {}
-  getFiles() { return selectedFiles; }
-  async upload() { transfers++; }
-  async retryAll() { retries++; }
-}
-const session = {
-  isReady: () => ready,
-  connect() { authorizationCalls++; return new Promise(resolve => { authorize = () => { ready = true; resolve(); }; }); },
-  async request(path) { return Response.json(path === '/api/config' ? { configured: true } : []); }
-};
-const moduleScript = pages.match(/<script type="module">([\s\S]*?)<\/script>/)[1].replace(/^import .*;$/gm, '');
-const pageContext = {
-  window: { SALVO_PAGES: true, location: {search:''}, salvoConnection: session, addEventListener() {} },
-  document: { querySelector: element }, Uppy: TestUppy, Dashboard: class {}, XHRUpload: class {},
-  URL, URLSearchParams, setTimeout, Response
-};
-await vm.runInNewContext('(async () => {' + moduleScript + '\n})()', pageContext);
-const gate = element('#uploader').listeners.click;
-assert.equal(gate.capture, true, 'Authorize before the uploader handles the click');
-let prevented = 0, stopped = 0;
-const click = () => ({ target: { closest: () => ({}) }, preventDefault() { prevented++; }, stopImmediatePropagation() { stopped++; } });
-gate.listener(click());
-assert.equal(authorizationCalls, 1, 'Open sign-in synchronously during the upload gesture');
-assert.equal(transfers, 0, 'No transfer starts while unsigned');
-assert.equal(selectedFiles[0].name, 'Mac Photo.png', 'Keep selected files during sign-in');
-gate.listener(click());
-assert.equal(authorizationCalls, 1, 'Repeated clicks do not start competing sign-ins');
-authorize(); await new Promise(resolve => setImmediate(resolve));
-assert.equal(transfers, 1, 'Resume the selected upload after authorization');
-assert.equal(element('#message').textContent, '');
-const before = prevented; gate.listener(click());
-assert.equal(prevented, before, 'An authorized upload follows the normal Uppy flow');
-ready = false; selectedFiles[0].error = new Error('A previous transfer failed');
-gate.listener(click()); authorize(); await new Promise(resolve => setImmediate(resolve));
-assert.equal(retries, 1, 'Reauthorize and retry a failed transfer when its session window closed');
-assert.equal(stopped, 3);
-session.connect = async () => { throw new Error('Allow the sign-in window.'); }; ready = false;
-gate.listener(click()); await new Promise(resolve => setImmediate(resolve));
-assert.equal(element('#message').textContent, 'Allow the sign-in window.');
-assert.equal(selectedFiles.length, 1, 'Blocked sign-in retains the file for another attempt');
-assert.equal(transfers, 1, 'Blocked sign-in does not start a failed transfer');
-console.log('Passed: unsigned-upload gating, selected-file retention, automatic resume, duplicate clicks, closed-session retry, blocked-popup recovery.');
+const elements=new Map();
+const element=selector=>{if(!elements.has(selector))elements.set(selector,{textContent:'',hidden:false,addEventListener(){},remove(){},classList:{add(){}}});return elements.get(selector)};
+let processor,metadata,requests=0;
+const file={id:'selected-photo',name:'Mac Photo.png',type:'image/png',size:2168222};
+class TestUppy{use(){return this}addPreProcessor(fn){processor=fn}on(){}getFile(id){return id===file.id?file:null}setFileMeta(id,meta){metadata=meta}}
+const moduleScript=pages.match(/<script type="module">([\s\S]*?)<\/script>/)[1].replace(/^import .*;$/gm,'');
+const pageContext={window:{location:{search:'?folder=woodbury/u12-orange'},addEventListener(){}},document:{querySelector:element},Uppy:TestUppy,Dashboard:class{},XHRUpload:class{},URL,URLSearchParams,Response,
+ fetch:async(url,options)=>{requests++;assert.equal(url,'https://salvo-parent-uploads.fankymalloon.chatgpt.site/api/authorize');assert.equal(options.credentials,'omit');const body=JSON.parse(options.body);assert.equal(body.destination,'woodbury/u12-orange');assert.equal(body.fileName,file.name);return Response.json({token:'signed-token',fields:{fileName:'server-name.png',folder:'/salvo-soccer/test-uploads/woodbury/u12-orange',overwriteFile:'false'}})}};
+await vm.runInNewContext(moduleScript,pageContext);
+assert.equal(requests,0,'Choosing files makes no authentication or sign-in request');
+await processor([file.id]);
+assert.equal(requests,1);assert.equal(metadata.token,'signed-token');assert.equal(metadata.fileName,'server-name.png','Use the server-signed fields without replacing them');
+pageContext.fetch=async()=>Response.json({error:'Please wait and try again.'},{status:429});
+await assert.rejects(()=>processor([file.id]),/Please wait and try again/);
+console.log('Passed: anonymous upload authorization, server-bound metadata, and recoverable authorization errors.');
 
 // Destination links resolve without asking contributors to navigate the library.
 const contextSource=moduleScript.slice(moduleScript.indexOf('function uploadContext('),moduleScript.indexOf('\nlet context;'));

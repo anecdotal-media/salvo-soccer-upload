@@ -50,7 +50,7 @@ window.salvoConnection = (() => {
   };
 })();
 `;
-html = html.replace('<script type="module">', '<script>' + client + '</script><script type="module">\nconst fetch = window.salvoConnection.request;');
+// Parent uploads use the public, upload-only authorization endpoint.
 html = html.replace(/href="data:image\/png;base64,[^"]+"/g, 'href="./favicon.png"');
 html = html.replace('<head>', '<head><meta name="referrer" content="strict-origin-when-cross-origin">');
 await mkdir(new URL('../docs/', import.meta.url), { recursive: true });
