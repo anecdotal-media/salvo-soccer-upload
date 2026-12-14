@@ -50,6 +50,15 @@ export default {
     const signature=Array.from(new Uint8Array(await crypto.subtle.sign('HMAC',key,new TextEncoder().encode(token+expire))),b=>b.toString(16).padStart(2,'0')).join('');
     return json({token,expire,signature,publicKey:env.IMAGEKIT_PUBLIC_KEY});
    }
+   if(path==='/api/albums'&&request.method==='GET'){
+    try{return json(await listAlbums(env))}catch(error){return json({error:error.message},502)}
+   }
+   if(path==='/api/albums'&&request.method==='POST'){
+    try{return json(await createAlbum(await bodyOf(request),env),201)}catch(error){return json({error:error.message},400)}
+   }
+   if(path==='/api/album-invitation'&&request.method==='POST'){
+    try{return json(await albumInvitation(await bodyOf(request),env))}catch(error){return json({error:error.message},400)}
+   }
    if(path==='/api/upload-links'&&request.method==='GET'){try{return json(await listUploadLinks(env))}catch(error){return json({error:error.message},502)}}
    if(path==='/api/upload-links/update'&&request.method==='POST'){try{return json(await changeUploadLink(await bodyOf(request),env))}catch(error){return json({error:error.message},400)}}
    if(path==='/api/files'&&request.method==='GET'){

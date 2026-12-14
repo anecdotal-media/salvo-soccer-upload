@@ -4,7 +4,10 @@ Salvo Soccer media library and uploader, published on GitHub Pages with an authe
 
 - [Staff uploads and library](https://anecdotal-media.github.io/salvo-soccer-upload/imagekit.html) use the [ImageKit widget](https://imagekit.io/docs/dam/embeddable-media-library-widget). The default view searches across accessible folders for photos and videos, excluding internal upload records. Choose a shortcut under **Albums** and use **+ New → File Upload** to upload there. ImageKit handles sign-in and permissions.
 
-  Album shortcuts are configured in `web/imagekit.html`. They point to the existing folders. Names and paths in this page are public, so only add labels that can be public and never include invitation tokens. New folders remain available via **Browse folders**. ImageKit controls the tiles inside its own panel, including double-click navigation. On narrow screens, scroll the panel horizontally to reach its full toolbar.
+  The Albums menu starts with public shortcuts in `web/imagekit.html`. **Sync** retrieves Salvo folders from ImageKit for the current page. **New album** and **New subfolder** create real folders up to five levels below Salvo Soccer. New names become lowercase folder paths with underscore separators. After a reload, sync again to see new folders. **All Salvo folders** opens the native Salvo root, including folders outside the supported tree.
+
+  These management actions and **Copy upload link** require a private owner session. The ImageKit frame handles its own navigation, so the action bar always targets the album named above the frame. Choose it in the sidebar before copying. The existing active invitation is reused. Creating a missing invitation requires a separate click and closed invitations stay closed. Album creation alone enables no public uploads. Invitation URLs are never stored in the public build or browser storage.
+
 - [Owner tools](https://anecdotal-media.github.io/salvo-soccer-upload/library.html) use the owner’s ChatGPT session. Choose **Event upload links** after signing in to create or copy a link.
 - Parents use the individual invitation the organizer provides. Keep these links private. The bare uploader address cannot accept files.
 

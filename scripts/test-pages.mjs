@@ -16,6 +16,12 @@ await listener({...event,origin:'https://wrong.example'});assert.equal(calls,0);
 await listener({...event,source:{}});assert.equal(calls,0);
 await listener({...event,data:{...event.data,path:'/api/delete'}});assert.equal(calls,0);
 await listener(event);assert.equal(calls,1);assert.equal(messages[0].origin,event.origin);assert.equal(messages[0].body.body.token,'sample-token');
+const forwarded=[];
+context.fetch=async(path,options)=>{forwarded.push([path,options.method]);return Response.json({})};
+for(const [path,method] of [['/api/albums','GET'],['/api/albums','POST'],['/api/album-invitation','POST'],['/api/albums','DELETE'],['/api/album-invitation','GET']]){
+  await listener({...event,data:{...event.data,path,method}});
+}
+assert.deepEqual(forwarded,[['/api/albums','GET'],['/api/albums','POST'],['/api/album-invitation','POST']]);
 const pages=await readFile(new URL('../docs/upload.html',import.meta.url),'utf8');
 assert.ok(!pages.includes('window.open('),'Parent uploads never open a login window');
 assert.ok(!pages.includes('salvoConnection'),'Parent uploads do not use the staff session bridge');
@@ -58,7 +64,11 @@ assert.match(widgetPage,/New → File Upload/);
 assert.match(widgetPage,/Owner tools/);
 assert.match(widgetPage,/href="\.\/library.html"/);
 assert.match(widgetPage,/integrity="sha384-[A-Za-z0-9+/]{64}"/);
-assert.doesNotMatch(widgetPage,/__LOGO__|salvoConnection|chatgpt\.site|private_|public_|\/api\/upload-links|event=/);
+assert.doesNotMatch(widgetPage,/__LOGO__|private_|public_|\/api\/upload-links|upload\.html\?event=|PARENT_GATEWAY_SECRET/);
+assert.match(widgetPage,/Copy upload link/);
+assert.match(widgetPage,/New subfolder/);
+assert.match(widgetPage,/New album/);
+assert.match(widgetPage,/All Salvo folders/);
 assert.doesNotMatch(home,/imagekit\.html|IKMediaLibraryWidget/);
 let settings,onReady,cleared,loaded,navigate;
 const albumButtons=Array.from(widgetPage.matchAll(/<button data-(view|folder)="([^"]+)"/g),([,key,value])=>({
@@ -69,6 +79,7 @@ const albums={};
 const elementsById={'#views':views,'#albums':albums};
 const status={hidden:false,querySelector:()=>({})};
 const widgetContext={
+  albumControls:()=>()=>{},
   location:{pathname:'/imagekit.html',search:'?event=example',hash:'#example'},
   history:{replaceState:(_,title,url)=>{cleared=url}},
   window:{matchMedia:()=>({matches:false,addEventListener(){}}),addEventListener:(name,fn)=>{if(name==='DOMContentLoaded')onReady=fn},
@@ -76,7 +87,7 @@ const widgetContext={
   document:{querySelector:selector=>selector==='#status'?status:elementsById[selector]||{addEventListener:(name,fn)=>{loaded=fn}}},
   setTimeout:()=>0,clearTimeout:()=>{}
 };
-vm.runInNewContext(widgetPage.match(/<script>([\s\S]*?)<\/script>/)[1],widgetContext);
+vm.runInNewContext([...widgetPage.matchAll(/<script>([\s\S]*?)<\/script>/g)].at(-1)[1],widgetContext);
 onReady();
 assert.equal(settings.view,'inline');
 assert.equal(settings.mlSettings.widgetImagekitId,'anecdotal');

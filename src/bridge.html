@@ -5,10 +5,10 @@ window.addEventListener('message',async event=>{
  if(event.origin!==allowedOrigin||event.source!==window.opener||!window.opener||event.data?.channel!==channel)return;
  const data=event.data;
  if(data.ping){document.querySelector('#title').textContent='Your library session is ready';document.querySelector('#status').textContent='Return to Salvo Media. Keep this window open; your API key stays on this server.';event.source.postMessage({channel,ready:true},allowedOrigin);return;}
- const routes={'/api/upload-links':'GET','/api/upload-links/update':'POST','/api/config':'GET','/api/files':'GET','/api/library':'GET','/api/asset':'GET','/api/upload-auth':'POST','/api/asset/update':'POST','/api/asset/ai-tags':'POST'};
+ const routes={'/api/albums':['GET','POST'],'/api/album-invitation':'POST','/api/upload-links':'GET','/api/upload-links/update':'POST','/api/config':'GET','/api/files':'GET','/api/library':'GET','/api/asset':'GET','/api/upload-auth':'POST','/api/asset/update':'POST','/api/asset/ai-tags':'POST'};
  if(typeof data.id!=='string'||data.id.length>80||typeof data.path!=='string'||data.path.length>2048)return;
  let target;try{target=new URL(data.path,location.origin)}catch{return;}
- if(target.origin!==location.origin||routes[target.pathname]!==data.method)return;
+ if(target.origin!==location.origin||!([].concat(routes[target.pathname])).includes(data.method)||typeof data.method!=='string')return;
  if(data.body!==undefined&&(typeof data.body!=='string'||data.body.length>16000))return;
  try{
   const response=await fetch(target.pathname+target.search,{method:data.method,headers:{'X-Salvo-Request':'upload',...(data.method==='POST'?{'Content-Type':'application/json'}:{})},...(data.method==='POST'?{body:data.body||'{}'}:{})});

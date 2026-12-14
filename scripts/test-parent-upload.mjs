@@ -38,3 +38,48 @@ for(let i=0;i<58;i++)assert.equal((await gateway.fetch(authRequest(),gatewayEnv)
 assert.equal((await gateway.fetch(authRequest(),gatewayEnv)).status,429);assert.equal(calls,60);
 globalThis.fetch=realFetch;
 console.log('Passed: folder-bound event links, signed file limits, expiry/revocation/renewal, private registry, upload quota, staff API isolation, CORS and throttling.');
+
+const ownerReq=(path,body,headers=staffHeaders)=>app.fetch(new Request(origin+path,{headers,...(body?{method:'POST',body:JSON.stringify(body)}:{})}),env);
+for(const route of ['/api/albums','/api/album-invitation']){
+  assert.equal((await ownerReq(route,{},{})).status,401);
+  assert.equal((await ownerReq(route,{},{...staffHeaders,Origin:'https://other.example'})).status,403);
+  assert.equal((await gateway.fetch(new Request('https://parent.example'+route,{headers:{Origin:parentOrigin}}),gatewayEnv)).status,404);
+}
+const folder='/salvo-soccer/events/winter_kickoff';
+globalThis.fetch=upstream;
+const activeInvite=await(await ownerReq('/api/album-invitation',{folder})).json();
+assert.equal(activeInvite.state,'active');
+assert.equal(new URL(activeInvite.url).searchParams.get('event'),renewed);
+files=[{},{}];
+assert.deepEqual(await(await ownerReq('/api/album-invitation',{folder})).json(),{state:'full'});
+files=[];
+assert.deepEqual(await(await ownerReq('/api/album-invitation',{folder:folder+'_other'})).json(),{state:'missing'});
+await update('revoke');
+assert.deepEqual(await(await ownerReq('/api/album-invitation',{folder,create:true})).json(),{state:'closed'});
+let createdFolders=[];
+globalThis.fetch=async(url,options)=>{
+  const u=new URL(url);
+  if(u.pathname==='/v1/folder'){
+    createdFolders.push(JSON.parse(options.body));return Response.json({});
+  }
+  if(u.searchParams.get('searchQuery')?.includes('type = "folder"')){
+    assert.match(u.searchParams.get('searchQuery'),/path: "\/salvo-soccer\/"/);
+    return Response.json(['/salvo-soccer/branding','/salvo-soccer/branding/logos','/salvo-soccer/branding/logos/tall','/salvo-soccer/_system/upload-links','/other'].map(folderPath=>({type:'folder',folderPath})));
+  }
+  return upstream(url,options);
+};
+const folders=await(await ownerReq('/api/albums')).json();
+assert.deepEqual(folders,['/salvo-soccer/branding','/salvo-soccer/branding/logos','/salvo-soccer/branding/logos/tall']);
+for(const parent of ['/other','/salvo-soccer/_system','/salvo-soccer/..','/salvo-soccer/a/b/c/d/e']){
+  assert.equal((await ownerReq('/api/albums',{parent,name:'Tall'})).status,400);
+}
+assert.equal((await ownerReq('/api/albums',{parent:folders[1],name:'../Outside'})).status,400);
+assert.equal(createdFolders.length,0);
+const tall=await ownerReq('/api/albums',{parent:folders[1],name:'Tall Logo'});
+assert.equal(tall.status,201);
+assert.deepEqual(await tall.json(),{folder:folders[1]+'/tall_logo'});
+assert.deepEqual(createdFolders,[{parentFolderPath:folders[1],folderName:'tall_logo'}]);
+assert.equal((await ownerReq('/api/album-invitation',{folder:'/salvo-soccer/deleted',name:'Missing',create:true})).status,400);
+assert.equal((await(await ownerReq('/api/album-invitation',{folder:folders[2],name:'Tall',create:true})).json()).state,'active');
+globalThis.fetch=realFetch;
+console.log('Passed: nested album creation, owner isolation, exact-folder copy, closed and full links, explicit invitation creation.');

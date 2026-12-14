@@ -61,7 +61,9 @@ let library=await(await app.fetch(new Request(origin+'/library'),{})).text();
 library=library.replace(/href="data:image\/png;base64,[^"]+"/g, 'href="./favicon.png"');
 library=library.replace('<script type=\"module\">','<script>'+client+'</script><script type=\"module\">');
 await writeFile(new URL('../docs/library.html',import.meta.url),library);
-const nativeLibrary=await readFile(new URL('../web/imagekit.html',import.meta.url),'utf8');
+const albumClient=await readFile(new URL('../web/albums.js',import.meta.url),'utf8');
+const nativeLibrary=(await readFile(new URL('../web/imagekit.html',import.meta.url),'utf8'))
+  .replace('/* ALBUM_SCRIPT */',()=>client+albumClient);
 const crest=html.match(/<img src="(data:image\/png;base64,[^"]+)"/)[1];
 await writeFile(new URL('../docs/imagekit.html',import.meta.url),nativeLibrary.replace('__LOGO__',()=>crest));
 await writeFile(new URL('../docs/.nojekyll', import.meta.url), '');
