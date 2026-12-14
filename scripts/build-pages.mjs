@@ -1,4 +1,4 @@
-import { mkdir, writeFile } from 'node:fs/promises';
+import { mkdir, writeFile, copyFile } from 'node:fs/promises';
 import './compile.mjs';
 const {default:app}=await import('../worker/index.js');
 
@@ -51,11 +51,14 @@ window.salvoConnection = (() => {
 })();
 `;
 html = html.replace('<script type="module">', '<script>' + client + '</script><script type="module">\nconst fetch = window.salvoConnection.request;');
+html = html.replace(/href="data:image\/png;base64,[^"]+"/g, 'href="./favicon.png"');
 html = html.replace('<head>', '<head><meta name="referrer" content="strict-origin-when-cross-origin">');
 await mkdir(new URL('../docs/', import.meta.url), { recursive: true });
+await copyFile(new URL('../web/favicon.png', import.meta.url), new URL('../docs/favicon.png', import.meta.url));
 await writeFile(new URL('../docs/upload.html', import.meta.url), html);
 await writeFile(new URL('../docs/index.html', import.meta.url), html);
 let library=await(await app.fetch(new Request(origin+'/library'),{})).text();
+library=library.replace(/href="data:image\/png;base64,[^"]+"/g, 'href="./favicon.png"');
 library=library.replace('<script type=\"module\">','<script>'+client+'</script><script type=\"module\">');
 await writeFile(new URL('../docs/library.html',import.meta.url),library);
 await writeFile(new URL('../docs/.nojekyll', import.meta.url), '');
