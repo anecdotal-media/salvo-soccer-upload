@@ -1,6 +1,5 @@
 import {staffLogin,activeStaff} from './staff.mjs';
 export {StaffDirectory} from './staff.mjs';
-import {scanFavorites} from './favorites.mjs';
 export {FavoriteManager} from './favorites.mjs';
 import {SignJWT,jwtVerify} from 'jose';
 import {handleAdmin} from './routes.mjs';
@@ -38,7 +37,7 @@ function redirect(path,token=''){
  return new Response(null,{status:303,headers:{...headers,Location:path,'Set-Cookie':
    sessionName+'='+token+'; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age='+(token?28800:0)}});
 }
-export default {async scheduled(event,env){await scanFavorites(env)},async fetch(request,env){
+export default {async fetch(request,env){
  const {origin,pathname}=new URL(request.url);
  if(pathname==='/logout' || pathname==='/cdn-cgi/access/logout')return redirect('/login');
  const ready=env.ADMIN_EMAIL && /^[a-f0-9]{64}$/.test(env.ADMIN_PASSWORD_HASH) && env.SESSION_SECRET?.length>=32 && env.LOGIN_RATE;

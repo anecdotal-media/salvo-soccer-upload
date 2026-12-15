@@ -40,9 +40,7 @@
     }
   ],
   "triggers": {
-    "crons": [
-      "*/5 * * * *"
-    ]
+    "crons": []
   },
   "preview_urls": false,
   "ratelimits": [

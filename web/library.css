@@ -40,8 +40,6 @@
 .favorite:hover{background:#ffefd9;color:#9e3c09}
 .favorite[aria-pressed=true]{background:#b6440d;color:#fff}
 .favorite:disabled{cursor:wait}
-.tag.scene,#scene-result:not(:empty){background:#e3f2ec;color:#16563c;font-size:12px;white-space:normal;overflow-wrap:anywhere;padding:5px 8px;border-radius:5px;line-height:1.4}
-#scene-result:empty{display:none}
 
 /* The album tree, uploader and shared selections live in the main library. */
 header{height:auto;min-height:76px;padding:10px 26px}
@@ -111,3 +109,7 @@ button.tag:hover{background:#d7e6f0;text-decoration:underline}
   .asset-thumb{height:160px}.asset-body{padding:10px}
   #detail-star{font-size:12px;margin-right:5px}
 }
+#tag-options{margin:5px 0 8px;border:1px solid #b2c7d4;border-radius:7px;background:white;overflow:auto;max-height:196px;box-shadow:0 3px 9px #173e5914}
+.tag-option{font-size:14px;color:#183c54;line-height:1.4;padding:9px 12px;cursor:pointer;overflow-wrap:anywhere}
+.tag-option:hover{background:#eef5fa}
+.tag-option[aria-selected=true]{background:#d9eaf6;box-shadow:inset 3px 0 #b94a13;font-weight:600}

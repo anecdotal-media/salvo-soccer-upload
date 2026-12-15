@@ -72,3 +72,15 @@ assert.equal(folders[1].count,0);
 assert.equal(context.findAssets([eventFile,...neighboring],{...state,folder}).length,1,'Match the exact folder only');
 assert.equal(context.findAssets([eventFile],{...state,folder,q:'missing'}).length,0);
 console.log('Passed: event folders, file counts, duplicate invites, empty destinations and scoped search.');
+const tagsContext=vm.createContext({});
+vm.runInContext(source.slice(source.indexOf('const SYSTEM_TAGS'),source.indexOf('const generalFolder'))+
+  source.slice(source.indexOf('const tagKey='),source.indexOf('let tagCatalog=')),tagsContext);
+const catalog=tagsContext.buildTagCatalog([{tags:['Cup','League Cup','Cup Final','salvo-favorite','batch-abc','item-1','parent-upload'],AITags:[{name:'Cup AI'}]},{tags:['cup','Snow']}]);
+const suggest=(text,cursor=text.length)=>tagsContext.tagMatches(catalog,text,cursor);
+assert.deepEqual([...suggest('cu').options],['Cup','Cup Final','League Cup']);
+assert.deepEqual([...suggest('Cup, CU').options],['Cup Final','League Cup']);
+assert.equal(suggest('').options.length,4);
+assert.equal(tagsContext.insertTag('Cup, sn',suggest('Cup, sn'),'Snow').value,'Cup, Snow, ');
+assert.equal(tagsContext.insertTag('sn, Cup',suggest('sn, Cup',2),'Snow').value,'Snow, Cup');
+assert.deepEqual([...tagsContext.manualTags('Cup, New phrase, cup, ')],['Cup','New phrase']);
+console.log('Passed: manual tag suggestions, protected tag exclusion, multi-tag edits and duplicate prevention.');

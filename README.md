@@ -16,7 +16,7 @@ Legacy hosting source remains for regression tests and recovery. The published p
 
 ## Library features and invitation records
 
-The dashboard opens newest first. Staff can browse shared Salvo folders, filter by exact tag, and star photos or videos in the grid or preview. Shared favorites stay in their original folders. The first star on an eligible image requests AI tagging within the configured monthly limit. Saved searches stay in the browser. Administrators can also manage albums, edit metadata, review private submissions and manage guest invitations.
+The dashboard opens newest first. Staff can browse shared Salvo folders, filter by exact tag, and star photos or videos in the grid or preview. Shared favorites stay in their original folders. Stars never run AI tasks. The Tags field suggests existing library tags as staff type. Saved searches stay in the browser. Administrators can also manage albums, edit metadata, review private submissions and manage guest invitations.
 
 The private tagged images in `/salvo-soccer/_system/upload-links` hold invitation metadata. They are hidden from the custom library. Keep these records intact to preserve invitations. Guest links default to 90 days and 200 files per folder. The server chooses the folder from the record and checks the current link version, expiration and folder count before authorizing a transfer.
 

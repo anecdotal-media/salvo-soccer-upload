@@ -1,6 +1,6 @@
 const $ = selector => document.querySelector(selector);
 const SYSTEM_TAGS = new Set(['salvo-soccer','salvo-favorite','upload-test','Hosted API test','parent-upload']);
-const systemTag=t=>SYSTEM_TAGS.has(t)||/^(?:batch-[0-9a-f]{32}|item-\d+)$/.test(t);
+const systemTag=t=>SYSTEM_TAGS.has(t)||/^(?:salvo-|batch-|item-|parent-upload$|upload-test$)/i.test(t);
 const generalFolder='/salvo-soccer/general-uploads';
 const PROGRAMS = {club:'Club / general',academy:'Salvo SC Academy',rosemount:'Rosemount','two-rivers':'Two Rivers',woodbury:'Woodbury'};
 let assets=[], activeView='all', selected=new Set(), activeAsset=null, loading=false, signedIn=false, detailRevision=0;
@@ -149,7 +149,102 @@ function renderFolders(){
     open.href=link.url;open.target='_blank';open.rel='noreferrer';panel.append(open);
   }
 }
+// Use only tags that the signed-in user can already see. Never query a third party while typing.
+const tagKey=text=>text.trim().normalize('NFC').toLowerCase();
+function manualTags(text){
+  const result=new Map();
+  for(const part of text.split(',')){
+    const tag=part.trim(),key=tagKey(tag);
+    if(key&&!result.has(key))result.set(key,tag);
+  }
+  return [...result.values()];
+}
+function buildTagCatalog(files){
+  const tags=new Map();
+  for(const file of files)for(const raw of file.tags||[]){
+    const label=raw.trim(),key=tagKey(label);
+    if(!key||systemTag(label)||label.includes(','))continue;
+    if(!tags.has(key))tags.set(key,{label,key,count:0});
+    tags.get(key).count++;
+  }
+  return [...tags.values()].sort((a,b)=>b.count-a.count||a.label.localeCompare(b.label));
+}
+function tagMatches(catalog,text,cursor){
+  const start=text.slice(0,cursor).lastIndexOf(',')+1;
+  const comma=text.indexOf(',',cursor),end=comma<0?text.length:comma;
+  const query=tagKey(text.slice(start,end));
+  const other=new Set(manualTags(text.slice(0,start)+text.slice(end)).map(tagKey));
+  const hits=catalog.filter(t=>t.key.includes(query)&&!other.has(t.key));
+  const matches=[...hits.filter(t=>t.key.startsWith(query)),...hits.filter(t=>!t.key.startsWith(query))];
+  return {start,end,options:matches.slice(0,6).map(t=>t.label)};
+}
+function insertTag(text,{start,end},label){
+  const left=text.slice(0,start)+(start?' ':'')+label;
+  const tail=text.slice(end);
+  return {value:left+(tail||', '),cursor:left.length+(tail?0:2)};
+}
+let tagCatalog=[],tagMatch,tagIndex=-1;
+const tagInput=$('#asset-tags'),tagList=$('#tag-options');
+function hideTagOptions(){
+  tagIndex=-1;
+  tagList.hidden=true;
+  tagInput.setAttribute('aria-expanded','false');
+  tagInput.removeAttribute('aria-activedescendant');
+}
+function chooseTag(index){
+  const next=insertTag(tagInput.value,tagMatch,tagMatch.options[index]);
+  tagInput.value=next.value;
+  tagInput.focus({preventScroll:true});
+  tagInput.setSelectionRange(next.cursor,next.cursor);
+  hideTagOptions();
+}
+function showTagOptions(){
+  hideTagOptions();
+  if(tagInput.disabled||tagInput.selectionStart!==tagInput.selectionEnd)return;
+  tagMatch=tagMatches(tagCatalog,tagInput.value,tagInput.selectionStart);
+  const {options}=tagMatch;
+  if(!options.length)return;
+  tagList.replaceChildren();
+  options.forEach((label,i)=>{
+    const option=node('div','tag-option',label);
+    option.id='tag-option-'+i;
+    option.setAttribute('role','option');
+    option.setAttribute('aria-selected','false');
+    option.addEventListener('mousedown',e=>e.preventDefault());
+    option.addEventListener('click',()=>chooseTag(i));
+    tagList.append(option);
+  });
+  tagList.hidden=false;
+  tagInput.setAttribute('aria-expanded','true');
+}
+for(const name of ['input','click','focus'])tagInput.addEventListener(name,showTagOptions);
+tagInput.addEventListener('blur',hideTagOptions);
+tagInput.addEventListener('keydown',event=>{
+  if(event.isComposing)return;
+  const key=event.key;
+  if(key==='ArrowDown'||key==='ArrowUp'){
+    if(tagList.hidden)showTagOptions();
+    if(tagList.hidden)return;
+    event.preventDefault();
+    const n=tagList.children.length;
+    tagIndex=key==='ArrowDown'?(tagIndex+1)%n:tagIndex<=0?n-1:tagIndex-1;
+    [...tagList.children].forEach((item,i)=>item.setAttribute('aria-selected',String(i===tagIndex)));
+    const current=tagList.children[tagIndex];
+    tagInput.setAttribute('aria-activedescendant',current.id);
+    current.scrollIntoView({block:'nearest'});
+  }else if(key==='Escape'&&!tagList.hidden){
+    event.preventDefault();event.stopPropagation();hideTagOptions();
+  }else if(key==='Enter'||(key==='Tab'&&tagIndex>=0&&!event.shiftKey)){
+    event.preventDefault();
+    if(tagIndex>=0)chooseTag(tagIndex);
+    else if(tagInput.selectionStart===tagInput.value.length&&tagInput.value.trim()&&!tagInput.value.trimEnd().endsWith(',')){
+      tagInput.value=tagInput.value.trimEnd()+', ';
+      hideTagOptions();
+    }
+  }else if(['ArrowLeft','ArrowRight','Home','End'].includes(key))hideTagOptions();
+});
 function updateTagFilter(){
+  tagCatalog=buildTagCatalog(assets);
   const box=$('#tag-filter'),current=box.value;
   const tags=new Set(assets.flatMap(a=>[...(a.tags||[]),...(a.AITags||[]).map(t=>t.name)]).filter(t=>t&&!systemTag(t)));
   box.replaceChildren(new Option('All tags',''));
@@ -200,21 +295,15 @@ function findAssets(list,state,now=Date.now()){
   }).sort((a,b)=>state.sort==='name'?a.name.localeCompare(b.name):state.sort==='oldest'?Date.parse(a.createdAt||0)-Date.parse(b.createdAt||0):Date.parse(b.createdAt||0)-Date.parse(a.createdAt||0));
 }
 let editorTags=[];
-const starWrites=new Set(),starChecks=new Map(),taskResults=new Map();
+const starWrites=new Set();
 const starred=a=>a.tags?.includes('salvo-favorite')||false;
 const canStar=a=>a.filePath?.startsWith('/salvo-soccer/')&&!a.filePath.startsWith('/salvo-soccer/_system/')&&typeOf(a)!=='other';
-const taskLabel=data=>({
-  video:'Video saved',pending:'AI tagging…',queued:'AI queued',removed:'Removed from shared favorites',
-  complete:data.added.length?'AI · '+data.added.join(' · '):'AI finished · no new tags',
-  setup:'AI setup unavailable',failed:'AI tagging failed',limit:'Monthly AI limit reached',
-  unconfirmed:'AI result unconfirmed'
-})[data.state];
 function showStar(asset,card){
   if(!canStar(asset))return;
   const saved=starred(asset),waiting=starWrites.has(asset.fileId);
   const star=node('button','favorite',waiting?'…':saved?'★':'☆');
   const label=saved?'Remove from shared favorites':'Add to shared favorites';
-  star.title=label+(!saved&&typeOf(asset)==='image'?' and check for AI tags':'');
+  star.title=label;
   star.setAttribute('aria-label',label+' · '+asset.name);
   star.setAttribute('aria-pressed',String(saved));
   star.disabled=waiting||loading;
@@ -229,45 +318,24 @@ async function starRequest(body){
 }
 function applyStar(data){
   const id=data.fileId;
-  taskResults.set(id,data);
   if(activeAsset?.fileId===id&&$('#asset-dialog').open){
     const input=$('#asset-tags');
     if(input.value===input.defaultValue)input.value=input.defaultValue=data.tags.filter(t=>!systemTag(t)).join(', ');
-    $('#scene-result').textContent=data.state==='removed'?'':taskLabel(data);
   }
   replaceAsset({fileId:id,tags:data.tags});
 }
 async function changeFavorite(id,favorite){
   if(starWrites.has(id))return;
-  starChecks.delete(id);starWrites.add(id);render();error('');
+  starWrites.add(id);render();error('');
   let result;
   try{
     result=await starRequest({id,favorite});
     if(!favorite&&activeView==='favorites')selected.delete(id);
     applyStar(result);
     if(activeAsset?.fileId===id)$('#detail-status').textContent=favorite?'Added to shared favorites.':'Removed from shared favorites.';
-    toast(!favorite?'Removed from shared favorites. Original kept.':result.state==='video'?'Video added to shared favorites.':'Added to shared favorites. '+taskLabel(result));
+    toast(favorite?'Added to shared favorites.':'Removed from shared favorites. Original kept.');
   }catch(err){error(err.message);if(activeAsset?.fileId===id)$('#detail-status').textContent=err.message}
   finally{starWrites.delete(id);render()}
-  if(result?.state==='pending')watchTask(id);
-}
-async function watchTask(id,immediate=false){
-  if(starWrites.has(id)||starChecks.has(id))return;
-  const ticket=Symbol();starChecks.set(id,ticket);
-  try{
-    for(const delay of [immediate?0:1600,3000,5500,12000]){
-      if(delay)await new Promise(r=>setTimeout(r,delay));
-      if(starChecks.get(id)!==ticket)return;
-      const result=await starRequest({id,action:'status'});
-      if(starChecks.get(id)!==ticket)return;
-      applyStar(result);
-      if(result.state!=='pending'){
-        if(!immediate&&result.state==='complete')toast(taskLabel(result));
-        return;
-      }
-    }
-  }catch{toast('Refresh to check for new tags.')}
-  finally{if(starChecks.get(id)===ticket)starChecks.delete(id)}
 }
 function render(){
   const filtered=findAssets(assets,filterState());const grid=$('#assets');grid.replaceChildren();
@@ -292,9 +360,7 @@ function render(){
     const body=node('div','asset-body'),name=node('button','asset-name',asset.name);name.addEventListener('click',()=>openAsset(asset));body.append(name,node('p','asset-meta',sizeText(asset.size)+(asset.width?' · '+asset.width+' × '+asset.height:'')));
     const footer=node('div','asset-footer');footer.append(node('span',null,albumsUI?.buttons.has(asset.filePath?.slice(0,asset.filePath.lastIndexOf('/')))?albumsUI.title(asset.filePath.slice(0,asset.filePath.lastIndexOf('/'))):PROGRAMS[programOf(asset)]||'ImageKit library'),node('time',null,dateText(asset.createdAt)));body.append(footer);
     const tags=node('div','asset-tags');
-    const task=taskResults.get(asset.fileId);
-    if(starred(asset)&&typeOf(asset)==='image'&&task&&task.state!=='removed')tags.append(node('span','tag scene',taskLabel(task)));
-    for(const tag of (asset.tags||[]).filter(t=>!systemTag(t)&&!(starred(asset)&&task?.added.includes(t))).slice(0,2)){
+    for(const tag of (asset.tags||[]).filter(t=>!systemTag(t)).slice(0,2)){
       const chip=node('button','tag',PROGRAMS[tag]||tag);chip.title='Filter by '+tag;
       chip.onclick=()=>{$('#tag-filter').value=tag;render()};tags.append(chip);
     }if(asset.AITags?.length)tags.append(node('span','tag ai',asset.AITags.length+' AI labels'));body.append(tags);card.append(body);grid.append(card);
@@ -307,8 +373,6 @@ async function loadLibrary(){
   try{let collected=[],offset=0;do{const response=await api('/api/library?offset='+offset);const data=await response.json();if(!response.ok)throw new Error(data.error||'Could not load the library.');if(!Array.isArray(data.assets))throw new Error('The library returned an unexpected response.');collected.push(...data.assets);offset=data.nextOffset;}while(offset!==null);assets=collected;selected=new Set([...selected].filter(id=>assets.some(a=>a.fileId===id)));signedIn=true;$('#session').textContent='● Owner signed in';
     initDashboard();updateTagFilter();$('#refresh').hidden=false;
     $('#empty').replaceChildren();
-    taskResults.clear();
-    for(const a of assets.filter(a=>starred(a)&&canStar(a)&&typeOf(a)==='image').slice(0,8))watchTask(a.fileId,true);
     const jobs=[albumsUI.refreshAlbums()];
     if(administrator)jobs.push(loadUploadLinks().catch(()=>error('Could not load guest links. Refresh to retry.')));
     await Promise.all(jobs);
@@ -334,7 +398,7 @@ $('#clear-filters').addEventListener('click',()=>{resetFilters();setView(activeV
 function setView(view,folder=''){
   if(folder!==activeFolder||view!==activeView)selected.clear();
   activeFolder=folder;activeView=view;
-  for(const button of $('#views').querySelectorAll('button')){!activeFolder&&button.dataset.view===view?button.setAttribute('aria-current','page'):button.removeAttribute('aria-current')}const headings={all:['All assets','Photos, videos and brand files across all folders.'],photos:['Photos','Images across every album.'],videos:['Videos','Video clips across every album.'],recent:['Recent uploads','Everything uploaded in the last seven days, across folders.'],favorites:['Shared favorites','Team picks from every Salvo folder. Starred photos get automatic scene tags. Videos stay in the collection without AI.'],untagged:['Needs tags','Assets without descriptive tags or AI labels.']};$('h1').textContent=headings[view][0];$('#view-description').textContent=headings[view][1];renderFolders();render()}
+  for(const button of $('#views').querySelectorAll('button')){!activeFolder&&button.dataset.view===view?button.setAttribute('aria-current','page'):button.removeAttribute('aria-current')}const headings={all:['All assets','Photos, videos and brand files across all folders.'],photos:['Photos','Images across every album.'],videos:['Videos','Video clips across every album.'],recent:['Recent uploads','Everything uploaded in the last seven days, across folders.'],favorites:['Shared favorites','Team picks from every Salvo folder. Photos and videos stay in their original albums.'],untagged:['Needs tags','Assets without descriptive tags or AI labels.']};$('h1').textContent=headings[view][0];$('#view-description').textContent=headings[view][1];renderFolders();render()}
 $('#views').addEventListener('click',event=>{const button=event.target.closest('button[data-view]');if(button){resetFilters();setView(button.dataset.view)}});
 $('#grid-view').addEventListener('click',()=>setLayout(false));$('#list-view').addEventListener('click',()=>setLayout(true));
 function setLayout(list){$('#assets').classList.toggle('list',list);$('#list-view').setAttribute('aria-pressed',String(list));$('#grid-view').setAttribute('aria-pressed',String(!list));storage.write('layout',list?'list':'grid')}
@@ -359,8 +423,9 @@ function showSubmission(asset){
   }
 }
 function populateDetail(asset){
+  hideTagOptions();
   showSubmission(asset);detailStar(asset);editorTags=asset.tags||[];
-  activeAsset=asset;$('#asset-title').textContent=asset.name;$('#asset-summary').textContent=sizeText(asset.size)+(asset.width?' · '+asset.width+' × '+asset.height:'')+' · '+typeOf(asset);$('#description').value=asset.description||'';$('#scene-result').textContent=starred(asset)&&typeOf(asset)==='image'&&taskResults.has(asset.fileId)?taskLabel(taskResults.get(asset.fileId)):'';$('#asset-tags').value=$('#asset-tags').defaultValue=(asset.tags||[]).filter(tag=>!systemTag(tag)).join(', ');$('#detail-status').textContent='';$('#ai-state').textContent='';
+  activeAsset=asset;$('#asset-title').textContent=asset.name;$('#asset-summary').textContent=sizeText(asset.size)+(asset.width?' · '+asset.width+' × '+asset.height:'')+' · '+typeOf(asset);$('#description').value=asset.description||'';$('#asset-tags').value=$('#asset-tags').defaultValue=(asset.tags||[]).filter(tag=>!systemTag(tag)).join(', ');$('#detail-status').textContent='';$('#ai-state').textContent='';
   const facts=$('#asset-facts');facts.replaceChildren();for(const [label,value]of [['Uploaded',dateText(asset.createdAt)],['Program',PROGRAMS[programOf(asset)]||'Not assigned'],['Folder',folderLabel(asset)],['Delivery',asset.isPrivateFile?'Private asset':'Public link']])facts.append(node('dt',null,label),node('dd',null,value));
   const url=asset.isPrivateFile?'':delivery(asset.url);$('#download-original').hidden=!url;
   if(url){const download=new URL(url);download.searchParams.set('ik-attachment','true');$('#download-original').href=download.href}
@@ -373,7 +438,7 @@ function renderAILabels(asset){const container=$('#ai-tags');container.replaceCh
 function lockDetail(locked){for(const selector of ['#description','#asset-tags','#save-metadata'])$(selector).disabled=locked;$('#generate-ai').disabled=locked||!activeAsset||typeOf(activeAsset)!=='image';}
 async function openAsset(asset){
  const revision=++detailRevision;populateDetail(asset);lockDetail(true);$('#asset-dialog').showModal();$('#asset-dialog').scrollTop=0;
- try{const response=await api('/api/asset?id='+encodeURIComponent(asset.fileId));const data=await response.json();if(!response.ok)throw new Error(data.error);if(activeAsset?.fileId===asset.fileId&&revision===detailRevision){const {submission,submissionStatus,...file}=data;replaceAsset(file);populateDetail(data);if(starred(data)&&typeOf(data)==='image')watchTask(asset.fileId,true)}}
+ try{const response=await api('/api/asset?id='+encodeURIComponent(asset.fileId));const data=await response.json();if(!response.ok)throw new Error(data.error);if(activeAsset?.fileId===asset.fileId&&revision===detailRevision){const {submission,submissionStatus,...file}=data;replaceAsset(file);populateDetail(data)}}
  catch(err){if(activeAsset?.fileId===asset.fileId&&revision===detailRevision)$('#detail-status').textContent=err.message||'Could not load current details.'}
  finally{if(activeAsset?.fileId===asset.fileId&&revision===detailRevision)lockDetail(false)}
 }
@@ -382,7 +447,7 @@ $('#close-detail').addEventListener('click',()=>{$('#asset-dialog').close();cons
 $('#copy-original').addEventListener('click',async()=>{try{await navigator.clipboard.writeText(delivery(activeAsset.url));$('#detail-status').textContent='Delivery URL copied.'}catch{$('#detail-status').textContent='Clipboard access was blocked. Use Open original to copy the link.'}});
 $('#metadata-form').addEventListener('submit',event=>{
  event.preventDefault();if(!activeAsset)return;
- const id=activeAsset.fileId,description=$('#description').value.trim(),tags=[...(activeAsset.tags||[]).filter(tag=>systemTag(tag)),...$('#asset-tags').value.split(',').map(t=>t.trim()).filter(Boolean)],button=$('#save-metadata');
+ const id=activeAsset.fileId,description=$('#description').value.trim(),tags=[...(activeAsset.tags||[]).filter(tag=>systemTag(tag)),...manualTags($('#asset-tags').value)],button=$('#save-metadata');
  button.disabled=true;
  void authorizedAction(async()=>{
   if(activeAsset?.fileId!==id||!$('#asset-dialog').open)return;
