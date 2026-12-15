@@ -5,7 +5,7 @@
   "scripts": {
     "build": "bash scripts/build.sh",
     "validate": "node scripts/validate-artifact.mjs",
-    "build:pages": "node scripts/build-pages.mjs",
+    "build:pages": "node scripts/stage-pages.mjs --publish",
     "test": "npm run compile && node scripts/test-api.mjs && node scripts/test-library.mjs && node scripts/test-parent-upload.mjs && npm run test:cloud",
     "compile": "node scripts/compile.mjs",
     "build:cloud": "node scripts/stage-pages.mjs",
