@@ -1,0 +1,30 @@
+# Salvo Soccer media library
+
+## Client walkthrough
+
+1. Open the [staff library](https://anecdotal-media.github.io/salvo-soccer-upload/imagekit.html). The default view brings photos and videos together. Select **Branding → Logos → Wide** in the sidebar. Use **+ New → File Upload** for a file from staff. A staff link requires access to ImageKit.
+2. Open [Guest invitations](https://salvo-admin.salvo-soccer-upload.workers.dev/library.html). Sign in with the designated administrator email and the separately saved Salvo password. Select **Spring Cup** under Event folders. **Open upload page** previews the parent experience. **Copy guest upload link** is the invitation to send privately.
+3. Use a small, approved image. Open the guest link in a private window and confirm the event name. Choose a file and press **Upload**. Wait for the thank-you message. The guest gets no library access.
+4. Return to the administrator view and choose **Refresh**. Confirm the file appears in Spring Cup. Use **Manage links** to create an invitation with an expiry date and a file limit. **Close link** prevents further authorizations. **Renew for 90 days** issues a replacement link and invalidates the previous one.
+5. **Albums & uploads** opens the ImageKit widget with the administrator controls. Use the sidebar to select a nested folder before copying a guest invitation. The controls above the widget follow the sidebar. Inside ImageKit the blue **+ New** menu follows the native breadcrumb.
+
+For a private rehearsal with no vendor writes, run `npm run demo` and open [the demo on this Mac](http://127.0.0.1:4337/). Use **Spring Cup → Open upload page**. A second terminal can run `npm run demo:check` to submit a crest and compare the saved bytes. This separate, loopback-only library holds files in memory. It needs no credentials and resets when stopped. Its links only work on that computer. Use sample media. The Uppy interface loads from its CDN.
+
+## Release checklist
+
+- Before using real player media, obtain club approval for consent, retention, account ownership and link sharing. Guests can forward invitations. Original media URLs are accessible to anyone holding the URL. Use a private delivery setup before collecting any assets that require restricted viewing.
+- Confirm the intended ImageKit account, native staff permissions and guest link recipients. The administrator view uses the configured ImageKit account's library. Use a dedicated club account before giving another person access to unrelated assets. Only one administrator is configured. Never share that password with parents or a staff group.
+- Test a small photo, an actual phone video and a denied file on the devices the club uses. The page accepts up to 20 files per batch, 25 MB per image and 100 MB per video. The provider plan may impose additional limits. Check storage and transfer usage during an event.
+- Test a closed invitation and a new invitation in a signed-out window. The per-folder limit counts stored files when a transfer is authorized. Parallel transfers can exceed that count. A transfer signed before closure may complete within five minutes. Rate limiting is per Cloudflare location and IP, so monitor shared venue networks.
+- Sign out after presenting. Signing out clears the cookie on that browser. Rotate the session secret to invalidate all sessions. Administrator access lasts eight hours. Passwords are generated randomly, with no human-chosen passwords or self-service reset.
+
+## Operations
+
+The two Worker entry points are `cloud/password.mjs` and `cloud/guest.mjs`. They share the folder and media functions compiled by `scripts/cloud-build.mjs`. Production uses no Cloudflare Access subscription. Use Node 22 or later, `npm ci`, and the account's Wrangler sign-in.
+
+- Both Workers use encrypted bindings named `IMAGEKIT_PRIVATE_KEY`, `IMAGEKIT_PUBLIC_KEY` and `PARENT_GATEWAY_SECRET`. Keep the signing secret stable across deployments. The administrator also uses `ADMIN_EMAIL`, `ADMIN_PASSWORD_HASH` and `SESSION_SECRET`. The guest service can accept `LEGACY_INVITE_HASHES`, a comma-separated list of SHA-256 fingerprints of exact previously issued invitations. Revocation, version and expiry are checked in ImageKit on every authorization.
+- Initial provisioning only requires private local files under the ignored `.local-salvo` directory. Use mode 0700 for that directory and 0600 for its files. Save the administrator email as `admin-email`, matching ImageKit public key as `public`, and a cryptographically random 32-byte hex signing secret as `signing`. The setup command `LEGACY_LINKS=/path/to/private-links.json node scripts/configure-cloud.mjs` writes these to Cloudflare and computes the fingerprints. Omit the variable if there are no saved invitations.
+- Run `node scripts/setup-cloud.mjs` once on a trusted Mac to provision the private key and generate a password. Open the printed local address, check the key pair and save the generated password. Running it again rotates the password and session secret. The local server exits after success. Its address and credential form are never included in the published site.
+- Run `npm test` before deployment. Run `npm run build:cloud` before using `npx wrangler deploy -c wrangler.admin.jsonc` and `npx wrangler deploy -c wrangler.guest.jsonc`. The guest service accepts only the Pages origin. Keep the Workers subdomain consistent with the published URLs.
+- Verify guest access with `LEGACY_LINKS=/path/to/private-links.json node scripts/check-live.mjs`. It checks authorization only and transfers no media. Inspect the sign-in page in a signed-out browser. Only after verification, run `npm run publish:pages`, review the generated docs directory and publish it through the repository's existing GitHub Pages branch.
+- If a release fails, keep the last working Pages files, or restore their prior Git revision and redeploy the prior Worker versions. Verify both endpoints before sharing invitations. Keep secrets outside Git and do not log event URLs. Retire old authorization services only after the migration and link checks.

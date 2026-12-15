@@ -26,7 +26,7 @@ async function linkSignature(value,secret){const key=await crypto.subtle.importK
 function equalSecret(a,b){return typeof a==='string'&&typeof b==='string'&&b.length>0&&a.length===b.length&&!Array.from(b).reduce((difference,char,index)=>difference|(char.charCodeAt(0)^a.charCodeAt(index)),0)}
 function recordOf(asset){if(!asset.tags?.includes(linkTag))throw new Error('This upload link is invalid.');let record;try{record=JSON.parse(asset.description)}catch{throw new Error('This upload link is invalid.')};if(record.schema!==1||!validLinkFolder(record.folder)||typeof record.name!=='string'||!Number.isFinite(Date.parse(record.expiresAt))||!Number.isInteger(record.maxUploads)||record.maxUploads<1||record.maxUploads>1000)throw new Error('This upload link is invalid.');return {...record,id:asset.fileId}}
 function validLinkFolder(folder){return typeof folder==='string'&&folder.startsWith('/salvo-soccer/')&&!folder.startsWith('/salvo-soccer/_system/')&&folder.length<=220&&folder.slice('/salvo-soccer/'.length).split('/').length<=5&&folder.slice('/salvo-soccer/'.length).split('/').every(p=>/^[a-zA-Z0-9][a-zA-Z0-9_-]{0,59}$/.test(p))}
-async function publicLink(record,env){const value=encode64({id:record.id,version:record.version,exp:Math.floor(Date.parse(record.expiresAt)/1000)});const token=value+'.'+await linkSignature(value,env.PARENT_GATEWAY_SECRET);return {id:record.id,name:record.name,folder:record.folder,enabled:record.enabled,expiresAt:record.expiresAt,maxUploads:record.maxUploads,url:'https://anecdotal-media.github.io/salvo-soccer-upload/upload.html?event='+encodeURIComponent(token)}}
+async function publicLink(record,env){const value=encode64({id:record.id,version:record.version,exp:Math.floor(Date.parse(record.expiresAt)/1000)});const token=value+'.'+await linkSignature(value,env.PARENT_GATEWAY_SECRET);return {id:record.id,name:record.name,folder:record.folder,enabled:record.enabled,expiresAt:record.expiresAt,maxUploads:record.maxUploads,url:(env.UPLOAD_PAGE||'https://anecdotal-media.github.io/salvo-soccer-upload/upload.html')+'?event='+encodeURIComponent(token)}}
 async function listUploadLinks(env){
   const result=[];
   for(let skip=0; ;skip+=100){
@@ -38,7 +38,12 @@ async function listUploadLinks(env){
 }
 async function resolveUploadLink(token,env){
  if(typeof token!=='string'||token.length>2000||!/^[-\w]+\.[-\w]+$/.test(token))throw new Error('Open the upload link shared by your team.');
- const [value,signature]=token.split('.');if(!equalSecret(signature,await linkSignature(value,env.PARENT_GATEWAY_SECRET)))throw new Error('This upload link is invalid. Ask your team for a new link.');
+ const [value,signature]=token.split('.');if(!equalSecret(signature,await linkSignature(value,env.PARENT_GATEWAY_SECRET))){
+   // Only exact invitations issued before migration. Revocation and expiry still apply below.
+   const digest=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(token));
+   const fingerprint=Array.from(new Uint8Array(digest),byte=>byte.toString(16).padStart(2,'0')).join('');
+   if(!env.LEGACY_INVITE_HASHES?.split(',').includes(fingerprint))throw new Error('This upload link is invalid. Ask your team for a new link.');
+ }
  let claims;try{claims=JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(value.replace(/-/g,'+').replace(/_/g,'/')),c=>c.charCodeAt(0))))}catch{throw new Error('This upload link is invalid.')}
  if(!idPattern.test(claims.id||'')||!Number.isFinite(claims.exp)||claims.exp*1000<=Date.now())throw new Error('This upload link has expired. Ask your team for a new link.');
  const record=recordOf(await imagekit(env,'/v1/files/'+claims.id+'/details'));
@@ -138,13 +143,14 @@ async function authorizeAlbumFile({folder,fileName,size},env){
    overwriteFile:'false',checks:'"file.size" <= '+limit},env);
 }
 export default {
- async fetch(request,env){
+ async fetch(request,env,context){
+  const authenticated=context?.verifiedAdmin===true || request.headers.get('oai-authenticated-user-id');
   const url=new URL(request.url),path=url.pathname;
   if(path==='/api/parent-authorize'){
    if(request.method!=='POST')return json({error:'Method not allowed'},405);
    if(!equalSecret(request.headers.get('X-Salvo-Parent-Secret'),env.PARENT_GATEWAY_SECRET))return json({error:'Upload authorization required.'},401);
    if(!env.IMAGEKIT_PRIVATE_KEY||!env.IMAGEKIT_PUBLIC_KEY)return json({error:'Uploads are unavailable.'},503);
-   let fields;try{const body=await bodyOf(request);const link=await resolveUploadLink(body.event,env);if(body.operation==='context')return json({name:link.name,expiresAt:link.expiresAt,maxUploads:link.maxUploads});if(await linkUploadCount(link,env)>=link.maxUploads)throw new Error('This upload link has reached its file limit. Please contact your team.');fields=parentPayload(body,link)}catch(error){return json({error:error.message},400)}
+   let fields;try{const body=await bodyOf(request);const link=await resolveUploadLink(body.event,env);if(await linkUploadCount(link,env)>=link.maxUploads)throw new Error('This upload link has reached its file limit. Please contact your team.');if(body.operation==='context')return json({name:link.name,expiresAt:link.expiresAt,maxUploads:link.maxUploads});fields=parentPayload(body,link)}catch(error){return json({error:error.message},400)}
    return signUpload(fields,env);
   }
   if(path==='/api/upload-links/bootstrap'){
@@ -152,7 +158,7 @@ export default {
    try{const body=await bodyOf(request);if(body.action==='list')return json(await listUploadLinks(env));if(body.action!=='create')return json({error:'Unsupported operation.'},400);return json(await changeUploadLink(body,env));}catch(error){return json({error:error.message},400)}
   }
   if(path==='/imagekit'){
-   if(!request.headers.get('oai-authenticated-user-id'))return json({error:'Sign in to access the library.'},401);
+   if(!authenticated)return json({error:'Sign in to access the library.'},401);
    if(!['GET','HEAD'].includes(request.method))return json({error:'Method not allowed'},405);
    return new Response(request.method==='HEAD'?null:albumPage,{headers:{
     'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store','Referrer-Policy':'no-referrer',
@@ -161,11 +167,11 @@ export default {
   }
   if(path==='/github-pages-bridge'){
    if(request.method!=='GET')return new Response('Method not allowed',{status:405});
-   if(!request.headers.get('oai-authenticated-user-id'))return json({error:'Sign in to access the library.'},401);
+   if(!authenticated)return json({error:'Sign in to access the library.'},401);
    return new Response(pagesBridge,{headers:{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store','Referrer-Policy':'no-referrer','X-Content-Type-Options':'nosniff','Content-Security-Policy':"default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'"}});
   }
   if(path.startsWith('/api/')){
-   if(!request.headers.get('oai-authenticated-user-id'))return json({error:'Sign in to this private workspace to continue.'},401);
+   if(!authenticated)return json({error:'Sign in to this private workspace to continue.'},401);
    const configured=Boolean(env.IMAGEKIT_PRIVATE_KEY&&env.IMAGEKIT_PUBLIC_KEY);
    if(path==='/api/config'&&request.method==='GET')return json({configured,aiTagging:true,visualSearch:false});
    if(!configured)return json({error:'ImageKit server credentials are missing.'},503);

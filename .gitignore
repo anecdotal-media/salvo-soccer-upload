@@ -1,2 +1,9 @@
 dist/
 site.tar.gz
+
+node_modules/
+.wrangler/
+.dev.vars*
+.env*
+*.local.json
+.local-salvo/

@@ -1,5 +1,9 @@
 # Salvo Soccer media library
 
+See [the Cloudflare rollout and demo guide](ROLLOUT.md) for sign-in, guest invitations, the local rehearsal, deployment and verification. Use `npm test` and `npm run build:cloud` for this release. The existing Pages upload path stays in place until the live ImageKit checks pass.
+
+## Previous hosting and recovery
+
 Salvo Soccer media library and uploader, published on GitHub Pages with an authenticated private backend.
 
 - [Staff uploads and library](https://anecdotal-media.github.io/salvo-soccer-upload/imagekit.html) use the [ImageKit widget](https://imagekit.io/docs/dam/embeddable-media-library-widget). The default view searches across accessible folders for photos and videos, excluding internal upload records. Choose a shortcut under **Albums** and use **+ New → File Upload** to upload there. ImageKit handles sign-in and permissions.

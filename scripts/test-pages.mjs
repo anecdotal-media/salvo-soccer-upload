@@ -22,7 +22,7 @@ for(const [path,method] of [['/api/album-upload','GET'],['/api/album-upload','PO
   await listener({...event,data:{...event.data,path,method}});
 }
 assert.deepEqual(forwarded,[['/api/album-upload','POST'],['/api/albums','GET'],['/api/albums','POST'],['/api/album-invitation','POST']]);
-const pages=await readFile(new URL('../docs/upload.html',import.meta.url),'utf8');
+const pages=await readFile(new URL('../dist/pages/upload.html',import.meta.url),'utf8');
 assert.ok(!pages.includes('window.open('),'Parent uploads never open a login window');
 assert.ok(!pages.includes('salvoConnection'),'Parent uploads do not use the staff session bridge');
 assert.ok(!pages.includes('private_'),'Pages must not include private credentials');
@@ -36,7 +36,7 @@ const file={id:'selected-photo',name:'Mac Photo.png',type:'image/png',size:21682
 class TestUppy{constructor(){constructed++}use(){return this}addPreProcessor(fn){processor=fn}on(){}getFile(id){return id===file.id?file:null}setFileMeta(id,meta){metadata=meta}}
 const moduleScript=pages.match(/<script type="module">([\s\S]*?)<\/script>/)[1].replace(/^import .*;$/gm,'');
 const pageContext={window:{location:{search:'?event=valid-shared-link'},addEventListener(){}},document:{querySelector:element},Uppy:TestUppy,Dashboard:class{},XHRUpload:class{},URL,URLSearchParams,Response,
- fetch:async(url,options)=>{requests++;assert.equal(options.credentials,'omit');if(url.endsWith('/api/link'))return Response.json({name:'Winter Kickoff'});assert.equal(url,'https://salvo-parent-uploads.fankymalloon.chatgpt.site/api/authorize');const body=JSON.parse(options.body);assert.equal(body.event,'valid-shared-link');assert.equal(body.destination,undefined);assert.equal(body.fileName,file.name);return Response.json({token:'signed-token',fields:{fileName:'server-name.png',folder:'/salvo-soccer/events/winter_kickoff',overwriteFile:'false'}})}};
+ fetch:async(url,options)=>{requests++;assert.equal(options.credentials,'omit');if(url.endsWith('/api/link'))return Response.json({name:'Winter Kickoff'});assert.equal(url,'https://salvo-uploads.salvo-soccer-upload.workers.dev/api/authorize');const body=JSON.parse(options.body);assert.equal(body.event,'valid-shared-link');assert.equal(body.destination,undefined);assert.equal(body.fileName,file.name);return Response.json({token:'signed-token',fields:{fileName:'server-name.png',folder:'/salvo-soccer/events/winter_kickoff',overwriteFile:'false'}})}};
 await vm.runInNewContext('(async()=>{'+moduleScript+'})()',pageContext);
 assert.equal(requests,1,'Validate the event before showing the uploader');
 await processor([file.id]);
@@ -49,26 +49,23 @@ console.log('Passed: anonymous upload authorization, server-bound metadata, and 
 pageContext.window.location.search='';const beforeConstructed=constructed;
 await vm.runInNewContext('(async()=>{'+moduleScript+'})()',pageContext);
 assert.equal(constructed,beforeConstructed);assert.match(element('#loading').textContent,/upload link shared by your team/);
-const home=await readFile(new URL('../docs/index.html',import.meta.url),'utf8');
+const home=await readFile(new URL('../dist/pages/index.html',import.meta.url),'utf8');
 assert.equal(home,pages,'Both public entry routes open the uploader');
 assert.ok(!home.includes('id="gallery"'));assert.ok(!home.includes('id="program"'));assert.ok(!home.includes("fetch('/api/files')"));
-const staff=await readFile(new URL('../docs/library.html',import.meta.url),'utf8');assert.ok(staff.includes('Search media'));
+const staff=await readFile(new URL('../dist/pages/library.html',import.meta.url),'utf8');assert.match(staff,/salvo-admin\.salvo-soccer-upload\.workers\.dev\/library\.html/);
 console.log('Passed: event link requirement, folder-free parent flow, upload-only landing page and separate staff library.');
 
-const widgetPage=await readFile(new URL('../docs/imagekit.html',import.meta.url),'utf8');
-assert.match(staff,/salvo-soccer-upload\/imagekit\.html/);
-assert.match(staff,/href="https:\/\/anecdotal-media\.github\.io\/salvo-soccer-upload\/imagekit\.html" class="primary native-link">Upload in ImageKit/);
-assert.match(staff,/Owner sign-in with ChatGPT/);
-assert.match(staff,/id="manage-upload-links" type="button" hidden/);
+const widgetPage=await readFile(new URL('../dist/pages/imagekit.html',import.meta.url),'utf8');
+assert.doesNotMatch(staff+home+widgetPage,/chatgpt|oai-authenticated|private_/i);
+assert.match(widgetPage,/Guest invitations/);
+assert.match(widgetPage,/salvo-admin\.salvo-soccer-upload\.workers\.dev\/library\.html/);
 assert.match(widgetPage,/New → File Upload/);
-assert.match(widgetPage,/Owner tools/);
-assert.match(widgetPage,/href="\.\/library.html"/);
 assert.match(widgetPage,/integrity="sha384-[A-Za-z0-9+/]{64}"/);
 assert.doesNotMatch(widgetPage,/__LOGO__|private_|public_|\/api\/upload-links|upload\.html\?event=|PARENT_GATEWAY_SECRET/);
 assert.match(widgetPage,/Copy staff folder link/);
 assert.match(widgetPage,/New → New Folder/);
 assert.doesNotMatch(widgetPage,/ChatGPT|salvoConnection|window\.open\(|chatgpt\.site|album-invitation|album-upload|Copy upload link|id="upload-files"/i);
-assert.match(staff,/Album invitations · Owner sign-in with ChatGPT/);
+
 assert.match(widgetPage,/All Salvo folders/);
 assert.doesNotMatch(home,/imagekit\.html|IKMediaLibraryWidget/);
 let settings,onReady,cleared,loaded,navigate;

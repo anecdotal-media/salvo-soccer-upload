@@ -34,13 +34,14 @@ async function authorizeAlbumFile({folder,fileName,size},env){
    overwriteFile:'false',checks:'"file.size" <= '+limit},env);
 }
 export default {
- async fetch(request,env){
+ async fetch(request,env,context){
+  const authenticated=context?.verifiedAdmin===true || request.headers.get('oai-authenticated-user-id');
   const url=new URL(request.url),path=url.pathname;
   if(path==='/api/parent-authorize'){
    if(request.method!=='POST')return json({error:'Method not allowed'},405);
    if(!equalSecret(request.headers.get('X-Salvo-Parent-Secret'),env.PARENT_GATEWAY_SECRET))return json({error:'Upload authorization required.'},401);
    if(!env.IMAGEKIT_PRIVATE_KEY||!env.IMAGEKIT_PUBLIC_KEY)return json({error:'Uploads are unavailable.'},503);
-   let fields;try{const body=await bodyOf(request);const link=await resolveUploadLink(body.event,env);if(body.operation==='context')return json({name:link.name,expiresAt:link.expiresAt,maxUploads:link.maxUploads});if(await linkUploadCount(link,env)>=link.maxUploads)throw new Error('This upload link has reached its file limit. Please contact your team.');fields=parentPayload(body,link)}catch(error){return json({error:error.message},400)}
+   let fields;try{const body=await bodyOf(request);const link=await resolveUploadLink(body.event,env);if(await linkUploadCount(link,env)>=link.maxUploads)throw new Error('This upload link has reached its file limit. Please contact your team.');if(body.operation==='context')return json({name:link.name,expiresAt:link.expiresAt,maxUploads:link.maxUploads});fields=parentPayload(body,link)}catch(error){return json({error:error.message},400)}
    return signUpload(fields,env);
   }
   if(path==='/api/upload-links/bootstrap'){
@@ -48,7 +49,7 @@ export default {
    try{const body=await bodyOf(request);if(body.action==='list')return json(await listUploadLinks(env));if(body.action!=='create')return json({error:'Unsupported operation.'},400);return json(await changeUploadLink(body,env));}catch(error){return json({error:error.message},400)}
   }
   if(path==='/imagekit'){
-   if(!request.headers.get('oai-authenticated-user-id'))return json({error:'Sign in to access the library.'},401);
+   if(!authenticated)return json({error:'Sign in to access the library.'},401);
    if(!['GET','HEAD'].includes(request.method))return json({error:'Method not allowed'},405);
    return new Response(request.method==='HEAD'?null:albumPage,{headers:{
     'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store','Referrer-Policy':'no-referrer',
@@ -57,11 +58,11 @@ export default {
   }
   if(path==='/github-pages-bridge'){
    if(request.method!=='GET')return new Response('Method not allowed',{status:405});
-   if(!request.headers.get('oai-authenticated-user-id'))return json({error:'Sign in to access the library.'},401);
+   if(!authenticated)return json({error:'Sign in to access the library.'},401);
    return new Response(pagesBridge,{headers:{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store','Referrer-Policy':'no-referrer','X-Content-Type-Options':'nosniff','Content-Security-Policy':"default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'"}});
   }
   if(path.startsWith('/api/')){
-   if(!request.headers.get('oai-authenticated-user-id'))return json({error:'Sign in to this private workspace to continue.'},401);
+   if(!authenticated)return json({error:'Sign in to this private workspace to continue.'},401);
    const configured=Boolean(env.IMAGEKIT_PRIVATE_KEY&&env.IMAGEKIT_PUBLIC_KEY);
    if(path==='/api/config'&&request.method==='GET')return json({configured,aiTagging:true,visualSearch:false});
    if(!configured)return json({error:'ImageKit server credentials are missing.'},503);

@@ -1,0 +1,9 @@
+{
+  "name": "salvo-admin",
+  "main": "cloud/password.mjs",
+  "compatibility_date": "2026-08-01",
+  "workers_dev": true,
+  "preview_urls": false,
+  "ratelimits":[{"name":"LOGIN_RATE","namespace_id":"37110","simple":{"limit":8,"period":60}}],
+  "observability": {"enabled":false}
+}
