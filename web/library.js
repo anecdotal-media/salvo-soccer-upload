@@ -1,5 +1,7 @@
 const $ = selector => document.querySelector(selector);
 const SYSTEM_TAGS = new Set(['salvo-soccer','upload-test','Hosted API test','parent-upload']);
+const systemTag=t=>SYSTEM_TAGS.has(t)||/^(?:batch-[0-9a-f]{32}|item-\d+)$/.test(t);
+const generalFolder='/salvo-soccer/general-uploads';
 const PROGRAMS = {club:'Club / general',academy:'Salvo SC Academy',rosemount:'Rosemount','two-rivers':'Two Rivers',woodbury:'Woodbury'};
 let assets=[], activeView='all', selected=new Set(), activeAsset=null, loading=false, signedIn=false, detailRevision=0;
 const storage = {
@@ -69,7 +71,7 @@ function renderFolders(){
     if(folder.folder!==activeFolder)continue;
     button.setAttribute('aria-current','page');
     $('h1').textContent=folder.name;
-    $('#view-description').textContent=folder.folder;
+    $('#view-description').textContent=folder.folder===generalFolder?'Parents enter an event name. Every upload stays in this folder.':folder.folder;
     actions.hidden=false;
     if(accepting(folder)&&folder.count<folder.maxUploads)actions.append(...linkButtons(folder,error));
     else{
@@ -169,8 +171,23 @@ $('#copy-selected').addEventListener('click',async()=>{try{await navigator.clipb
 $('#export-selected').addEventListener('click',()=>{const csv=values=>values.map(v=>'"'+String(v??'').replace(/^[=+@-]/,"'$&").replace(/"/g,'""')+'"').join(',');const text=[csv(['Name','Folder','Type','Upload date','Tags','AI labels','URL']),...assets.filter(a=>selected.has(a.fileId)).map(a=>csv([a.name,a.filePath,typeOf(a),a.createdAt,(a.tags||[]).join('; '),(a.AITags||[]).map(t=>t.name).join('; '),a.isPrivateFile?'Private asset':a.url]))].join('\r\n');const url=URL.createObjectURL(new Blob([text],{type:'text/csv;charset=utf-8;'}));const link=node('a');link.href=url;link.download='salvo-media-selection.csv';link.click();setTimeout(()=>URL.revokeObjectURL(url),1000)});
 function renderSaved(){const container=$('#saved-views');container.replaceChildren();for(const view of savedViews){const row=node('div','saved-row'),button=node('button','saved-view',view.name),remove=node('button','remove-view','×');remove.setAttribute('aria-label','Remove saved view '+view.name);button.addEventListener('click',()=>{const s=view.filters;$('#search').value=s.q;$('#scope').value=s.scope;$('#filter-program').value=s.program;$('#filter-type').value=s.type;$('#filter-date').value=s.days;$('#sort').value=s.sort;if(s.folder&&!uploadLinks.some(link=>link.folder===s.folder)){error('Sign in and refresh the library to open this saved folder.');return}setView(s.view||'all',s.folder)});remove.addEventListener('click',()=>{savedViews=savedViews.filter(v=>v.id!==view.id);storage.write('views',savedViews);renderSaved()});row.append(button,remove);container.append(row)}if(!savedViews.length)container.append(node('p','muted small','Save a search and its filters for next time.'))}
 $('#save-view').addEventListener('click',()=>{$('#save-dialog').showModal();$('#view-name').focus()});$('#cancel-save').addEventListener('click',()=>$('#save-dialog').close());$('#save-view-form').addEventListener('submit',event=>{event.preventDefault();const name=$('#view-name').value.trim();if(!name)return;savedViews.push({id:crypto.randomUUID(),name,filters:filterState()});storage.write('views',savedViews);renderSaved();$('#save-dialog').close();$('#view-name').value='';toast('View saved on this browser.')});
+function showSubmission(asset){
+  const panel=$('#submission'),facts=$('#submission-facts'),s=asset.submission;
+  panel.hidden=!(s||asset.submissionStatus);
+  panel.open=false;
+  facts.replaceChildren();
+  if(asset.submissionStatus)facts.append(node('dd',null,asset.submissionStatus));
+  if(!s)return;
+  for(const [label,value] of [['Uploaded by',s.name],['Email',s.email],['Shared',dateText(s.submittedAt)],
+    ['Permission',s.permission?'Confirmed by uploader':'Unconfirmed'],['Event',s.event],['Game date',s.date],
+    ['Team',s.team],['Opponent',s.opponent],['Location',s.location],['Photo credit',s.credit],
+    ['Caption',s.caption],['In this file',s.people]]){
+    if(value)facts.append(node('dt',null,label),node('dd',null,value));
+  }
+}
 function populateDetail(asset){
-  activeAsset=asset;$('#asset-title').textContent=asset.name;$('#asset-summary').textContent=sizeText(asset.size)+(asset.width?' · '+asset.width+' × '+asset.height:'')+' · '+typeOf(asset);$('#description').value=asset.description||'';$('#asset-tags').value=(asset.tags||[]).filter(tag=>!SYSTEM_TAGS.has(tag)).join(', ');$('#detail-status').textContent='';$('#ai-state').textContent='';
+  showSubmission(asset);
+  activeAsset=asset;$('#asset-title').textContent=asset.name;$('#asset-summary').textContent=sizeText(asset.size)+(asset.width?' · '+asset.width+' × '+asset.height:'')+' · '+typeOf(asset);$('#description').value=asset.description||'';$('#asset-tags').value=(asset.tags||[]).filter(tag=>!systemTag(tag)).join(', ');$('#detail-status').textContent='';$('#ai-state').textContent='';
   const facts=$('#asset-facts');facts.replaceChildren();for(const [label,value]of [['Uploaded',dateText(asset.createdAt)],['Program',PROGRAMS[programOf(asset)]||'Not assigned'],['Folder',folderLabel(asset)],['Delivery',asset.isPrivateFile?'Private asset':'Public link']])facts.append(node('dt',null,label),node('dd',null,value));
   const url=asset.isPrivateFile?'':delivery(asset.url);$('#open-original').hidden=!url;$('#open-original').href=url;$('#copy-original').disabled=!url;$('#native-details').href='https://imagekit.io/dashboard/search?q='+encodeURIComponent(asset.name)+'&sort=DESC_CREATED';
   const preview=$('#preview-media');preview.replaceChildren();$('#preview-actions').replaceChildren();
@@ -181,7 +198,7 @@ function renderAILabels(asset){const container=$('#ai-tags');container.replaceCh
 function lockDetail(locked){for(const selector of ['#description','#asset-tags','#save-metadata'])$(selector).disabled=locked;$('#generate-ai').disabled=locked||!activeAsset||typeOf(activeAsset)!=='image';}
 async function openAsset(asset){
  const revision=++detailRevision;populateDetail(asset);lockDetail(true);$('#asset-dialog').showModal();$('#asset-dialog').scrollTop=0;
- try{const response=await api('/api/asset?id='+encodeURIComponent(asset.fileId));const data=await response.json();if(!response.ok)throw new Error(data.error);if(activeAsset?.fileId===asset.fileId&&revision===detailRevision){replaceAsset(data);populateDetail(data)}}
+ try{const response=await api('/api/asset?id='+encodeURIComponent(asset.fileId));const data=await response.json();if(!response.ok)throw new Error(data.error);if(activeAsset?.fileId===asset.fileId&&revision===detailRevision){const {submission,submissionStatus,...file}=data;replaceAsset(file);populateDetail(data)}}
  catch(err){if(activeAsset?.fileId===asset.fileId&&revision===detailRevision)$('#detail-status').textContent=err.message||'Could not load current details.'}
  finally{if(activeAsset?.fileId===asset.fileId&&revision===detailRevision)lockDetail(false)}
 }
@@ -190,7 +207,7 @@ $('#close-detail').addEventListener('click',()=>{$('#asset-dialog').close();cons
 $('#copy-original').addEventListener('click',async()=>{try{await navigator.clipboard.writeText(delivery(activeAsset.url));$('#detail-status').textContent='Delivery URL copied.'}catch{$('#detail-status').textContent='Clipboard access was blocked. Use Open original to copy the link.'}});
 $('#metadata-form').addEventListener('submit',event=>{
  event.preventDefault();if(!activeAsset)return;
- const id=activeAsset.fileId,description=$('#description').value.trim(),tags=[...(activeAsset.tags||[]).filter(tag=>SYSTEM_TAGS.has(tag)),...$('#asset-tags').value.split(',').map(t=>t.trim()).filter(Boolean)],button=$('#save-metadata');
+ const id=activeAsset.fileId,description=$('#description').value.trim(),tags=[...(activeAsset.tags||[]).filter(tag=>systemTag(tag)),...$('#asset-tags').value.split(',').map(t=>t.trim()).filter(Boolean)],button=$('#save-metadata');
  button.disabled=true;
  void authorizedAction(async()=>{
   if(activeAsset?.fileId!==id||!$('#asset-dialog').open)return;
@@ -225,12 +242,13 @@ if(!window.SALVO_PAGES){$('#session').textContent='Checking session…';void sig
 renderSaved();setLayout(storage.read('layout','grid')==='list');
 
 function renderUploadLinks(){
+ $('#general-link').hidden=uploadLinks.some(l=>l.folder===generalFolder);
  if(activeFolder&&!uploadLinks.some(link=>link.folder===activeFolder))setView('all');
  else{renderFolders();render()}
  const list=$('#upload-links-list');list.replaceChildren();
  for(const link of uploadLinks){
   const row=node('section','upload-link-row'),active=link.enabled&&Date.parse(link.expiresAt)>Date.now();
-  row.append(node('h3',null,link.name),node('p','small muted',link.folder),node('p',active?'small muted':'small closed',(active?'Accepting uploads':'Closed')+' · '+(active?'Expires ':'Expiry ')+dateText(link.expiresAt)+' · '+link.maxUploads+' files'));
+  row.append(node('h3',null,link.name),node('p','small muted',link.folder===generalFolder?'Parents supply the event name':link.folder+(link.gameDate?' · '+link.gameDate:'')),node('p',active?'small muted':'small closed',(active?'Accepting uploads':'Closed')+' · '+(active?'Expires ':'Expiry ')+dateText(link.expiresAt)+' · '+link.maxUploads+' files'));
   const actions=node('div','upload-link-actions');
   const browse=node('button','secondary','View folder');
   browse.type='button';
@@ -244,6 +262,17 @@ function renderUploadLinks(){
 async function loadUploadLinks(){const response=await api('/api/upload-links');const data=await response.json();if(!response.ok)throw new Error(data.error);if(!Array.isArray(data))throw new Error('Could not load folders.');foldersError='';uploadLinks=data;renderUploadLinks();$('#links-status').textContent='';}
 $('#manage-upload-links').addEventListener('click',()=>{void authorizedAction(async()=>{if(!signedIn){await signIn();if(!signedIn)return}$('#links-dialog').showModal();$('#links-status').textContent='Loading upload links…';$('#link-expiry').value=new Date(Date.now()+90*86400000).toISOString().slice(0,10);try{await loadUploadLinks()}catch(err){$('#links-status').textContent=err.message}})});
 $('#close-links').addEventListener('click',()=>$('#links-dialog').close());
+$('#general-link').addEventListener('click',async()=>{
+ const button=$('#general-link');
+ button.disabled=true;
+ try{
+   const response=await api('/api/upload-links/update',{method:'POST',body:JSON.stringify({action:'create',name:'General uploads',folder:generalFolder})});
+   const data=await response.json();
+   if(!response.ok)throw Error(data.error);
+   uploadLinks.unshift(data);renderUploadLinks();
+   $('#links-status').textContent='General uploads is ready. Parents enter their own event name.';
+ }catch(err){$('#links-status').textContent=err.message}finally{button.disabled=false}
+});
 $('#link-name').addEventListener('input',()=>{if(!$('#link-folder').dataset.edited)$('#link-folder').value='events/'+$('#link-name').value.toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'').slice(0,60)});
 $('#link-folder').addEventListener('input',()=>{$('#link-folder').dataset.edited='true'});
-$('#create-link-form').addEventListener('submit',event=>{event.preventDefault();const button=$('#create-link');button.disabled=true;void authorizedAction(async()=>{try{const response=await api('/api/upload-links/update',{method:'POST',body:JSON.stringify({action:'create',name:$('#link-name').value.trim(),folder:'/salvo-soccer/'+$('#link-folder').value.trim().replace(/^\/+/,''),expiresAt:new Date($('#link-expiry').value+'T23:59:59Z').toISOString(),maxUploads:Number($('#link-limit').value)})});const data=await response.json();if(!response.ok)throw new Error(data.error);uploadLinks.unshift(data);renderUploadLinks();$('#create-link-form').reset();delete $('#link-folder').dataset.edited;$('#link-expiry').value=new Date(Date.now()+90*86400000).toISOString().slice(0,10);$('#links-status').textContent='Upload link created. Copy it to share with your group.';}catch(err){$('#links-status').textContent=err.message}finally{button.disabled=false}})});
+$('#create-link-form').addEventListener('submit',event=>{event.preventDefault();const button=$('#create-link');button.disabled=true;void authorizedAction(async()=>{try{const response=await api('/api/upload-links/update',{method:'POST',body:JSON.stringify({action:'create',name:$('#link-name').value.trim(),gameDate:$('#game-date').value,folder:'/salvo-soccer/'+$('#link-folder').value.trim().replace(/^\/+/,''),expiresAt:new Date($('#link-expiry').value+'T23:59:59Z').toISOString(),maxUploads:Number($('#link-limit').value)})});const data=await response.json();if(!response.ok)throw new Error(data.error);uploadLinks.unshift(data);renderUploadLinks();$('#create-link-form').reset();delete $('#link-folder').dataset.edited;$('#link-expiry').value=new Date(Date.now()+90*86400000).toISOString().slice(0,10);$('#links-status').textContent='Upload link created. Copy it to share with your group.';}catch(err){$('#links-status').textContent=err.message}finally{button.disabled=false}})});

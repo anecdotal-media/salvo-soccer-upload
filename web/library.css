@@ -31,3 +31,8 @@
 .native-link{white-space:nowrap}
 @media(max-width:950px) and (min-width:681px){.header-actions{gap:8px}.header-actions .primary,.header-actions .session{padding:8px;font-size:12px}header{padding:12px 16px;gap:10px}}
 @media(max-width:680px){.native-link{text-align:center;font-size:12px}}
+
+#submission{border-block:1px solid #cfdee5;padding:12px 0;margin:16px 0}
+#submission summary{cursor:pointer;font-weight:bold;color:#174c6c}
+#submission dd{overflow-wrap:anywhere}
+#general-link{margin:6px 0 14px}

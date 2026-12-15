@@ -62,3 +62,5 @@ export default {async fetch(request,env){
  if(pathname.startsWith('/api/')||request.method!=='GET')return Response.json({error:'Sign in again to continue.'},{status:401,headers});
  return login('',200,pathname==='/imagekit');
 }};
+
+export {Submission} from './submissions.mjs';

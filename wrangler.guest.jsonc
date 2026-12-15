@@ -3,6 +3,7 @@
   "main": "cloud/guest.mjs",
   "compatibility_date": "2026-08-01",
   "workers_dev": true,
+  "durable_objects":{"bindings":[{"name":"SUBMISSIONS","class_name":"Submission","script_name":"salvo-admin"}]},
   "preview_urls": false,
   "observability": {"enabled":false},
   "ratelimits":[{"name":"UPLOAD_RATE","namespace_id":"37109","simple":{"limit":120,"period":60}}]

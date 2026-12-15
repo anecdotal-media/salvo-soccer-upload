@@ -1,12 +1,13 @@
+import {mockSubmissions} from './mock-submissions.mjs';
 // Isolated loopback rehearsal. No vendor credentials or external writes.
 import http from 'node:http';
 import {randomBytes,createHmac} from 'node:crypto';
 import {readFile} from 'node:fs/promises';
 import {buildPages} from './cloud-build.mjs';
 import {handleAdmin,handleGuest} from '../cloud/routes.mjs';
-const host='http://127.0.0.1:',admin=host+'4337',guest=host+'4338';
+const host='http://127.0.0.1:',admin=host+(process.env.DEMO_ADMIN_PORT||4337),guest=host+(process.env.DEMO_GUEST_PORT||4338);
 const id=()=>randomBytes(12).toString('hex');
-const env={PARENT_GATEWAY_SECRET:id()+id(),IMAGEKIT_PUBLIC_KEY:id(),IMAGEKIT_PRIVATE_KEY:id()+id(),
+const env={SUBMISSIONS:mockSubmissions(),PARENT_GATEWAY_SECRET:id()+id(),IMAGEKIT_PUBLIC_KEY:id(),IMAGEKIT_PRIVATE_KEY:id()+id(),
  UPLOAD_PAGE:guest+'/upload.html',UPLOAD_RATE:{limit:async()=>({success:true})}};
 await buildPages({guest,admin,local:true,output:'dist/rehearsal'});
 const files=new Map(),content=new Map(),used=new Set(),folders=new Set();
@@ -15,7 +16,7 @@ const tag='salvo-upload-link-record';
 const staffPage=await readFile('dist/rehearsal/imagekit.html','utf8');
 for(const [,folder] of staffPage.matchAll(/data-folder="(\/salvo-soccer[^"]+)"/g))addFolder(folder);
 const expiry=new Date(Date.now()+90*86400000).toISOString();
-for(const [name,path] of [['Winter Kickoff','events/winter_kickoff_2027'],['Spring Cup','events/spring_cup_2027'],['Summer Showcase','events/summer_showcase_2027'],['Coaches Headshots','coaches/headshots']]){
+for(const [name,path] of [['General uploads','general-uploads'],['Winter Kickoff','events/winter_kickoff_2027'],['Spring Cup','events/spring_cup_2027'],['Summer Showcase','events/summer_showcase_2027'],['Coaches Headshots','coaches/headshots']]){
  const fileId=id(),folder='/salvo-soccer/'+path;
  files.set(fileId,{fileId,tags:[tag],isPrivateFile:true,description:JSON.stringify({schema:1,folder,name,expiresAt:expiry,enabled:true,maxUploads:200,version:id()})});
 }

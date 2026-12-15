@@ -30,19 +30,19 @@ assert.ok(pages.includes('https://upload.imagekit.io/api/v2/files/upload'));
 console.log('Passed: staff bridge origin/opener restrictions and parent upload separation.');
 
 const elements=new Map();
-const element=selector=>{if(!elements.has(selector))elements.set(selector,{textContent:'',hidden:false,addEventListener(){},remove(){},classList:{add(){}}});return elements.get(selector)};
+const element=selector=>{if(!elements.has(selector))elements.set(selector,{textContent:'',hidden:false,addEventListener(k,fn){this[k]=fn},append(){},remove(){},classList:{add(){}}});return elements.get(selector)};
 let processor,metadata,requests=0,constructed=0;
 const file={id:'selected-photo',name:'Mac Photo.png',type:'image/png',size:2168222};
-class TestUppy{constructor(){constructed++}use(){return this}addPreProcessor(fn){processor=fn}on(){}getFile(id){return id===file.id?file:null}setFileMeta(id,meta){metadata=meta}}
+class TestUppy{getFiles(){return [file]}async upload(){await processor([file.id]);return {failed:[],successful:[]}}constructor(){constructed++}use(){return this}addPreProcessor(fn){processor=fn}on(){}getFile(id){return id===file.id?file:null}setFileMeta(id,meta){metadata=meta}}
 const moduleScript=pages.match(/<script type="module">([\s\S]*?)<\/script>/)[1].replace(/^import .*;$/gm,'');
-const pageContext={window:{location:{search:'?event=valid-shared-link'},addEventListener(){}},document:{querySelector:element},Uppy:TestUppy,Dashboard:class{},XHRUpload:class{},URL,URLSearchParams,Response,
- fetch:async(url,options)=>{requests++;assert.equal(options.credentials,'omit');if(url.endsWith('/api/link'))return Response.json({name:'Winter Kickoff'});assert.equal(url,'https://salvo-uploads.salvo-soccer-upload.workers.dev/api/authorize');const body=JSON.parse(options.body);assert.equal(body.event,'valid-shared-link');assert.equal(body.destination,undefined);assert.equal(body.fileName,file.name);return Response.json({token:'signed-token',fields:{fileName:'server-name.png',folder:'/salvo-soccer/events/winter_kickoff',overwriteFile:'false'}})}};
+const pageContext={window:{location:{search:'?event=valid-shared-link'},addEventListener(){}},FormData:class{*[Symbol.iterator](){yield ['name','Test Parent']}},document:{querySelector:element,createElement:()=>({append(){}})},Uppy:TestUppy,Dashboard:class{},XHRUpload:class{},URL,URLSearchParams,Response,
+ fetch:async(url,options)=>{requests++;assert.equal(options.credentials,'omit');if(url.endsWith('/api/link'))return Response.json({name:'Winter Kickoff'});assert.equal(url,'https://salvo-uploads.salvo-soccer-upload.workers.dev/api/authorize');const body=JSON.parse(options.body);assert.equal(body.event,'valid-shared-link');assert.equal(body.destination,undefined);assert.equal(body.files[0].fileName,file.name);assert.equal(body.details.name,'Test Parent');return Response.json({uploads:[{token:'signed-token',fields:{fileName:'server-name.png',folder:'/salvo-soccer/events/winter_kickoff',overwriteFile:'false'}}]})}};
 await vm.runInNewContext('(async()=>{'+moduleScript+'})()',pageContext);
 assert.equal(requests,1,'Validate the event before showing the uploader');
-await processor([file.id]);
+await element('#details').submit({preventDefault(){}});
 assert.equal(requests,2);assert.equal(metadata.token,'signed-token');assert.equal(metadata.fileName,'server-name.png','Use the server-signed fields without replacing them');
 pageContext.fetch=async()=>Response.json({error:'Please wait and try again.'},{status:429});
-await assert.rejects(()=>processor([file.id]),/Please wait and try again/);
+await element('#details').submit({preventDefault(){}});assert.match(element('#message').textContent,/Please wait and try again/);
 console.log('Passed: anonymous upload authorization, server-bound metadata, and recoverable authorization errors.');
 
 // The unlisted event link is required before files can be selected.
@@ -101,7 +101,7 @@ function choose(button){
   assert.equal(button['aria-current'],'page');
   assert.equal(albumButtons.filter(b=>b['aria-current']).length,1);
 }
-assert.equal(albumButtons.filter(b=>b.dataset.folder).length,10);
+assert.equal(albumButtons.filter(b=>b.dataset.folder).length,11);
 assert.doesNotMatch(widgetPage,/sync-albums|↻ Sync|Use Sync/);
 assert.match(widgetPage,/branding\/logos\/wide/);
 assert.match(widgetPage,/branding\/logos\/tall/);

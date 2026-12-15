@@ -41,8 +41,16 @@ export default {
    if(request.method!=='POST')return json({error:'Method not allowed'},405);
    if(!equalSecret(request.headers.get('X-Salvo-Parent-Secret'),env.PARENT_GATEWAY_SECRET))return json({error:'Upload authorization required.'},401);
    if(!env.IMAGEKIT_PRIVATE_KEY||!env.IMAGEKIT_PUBLIC_KEY)return json({error:'Uploads are unavailable.'},503);
-   let fields;try{const body=await bodyOf(request);const link=await resolveUploadLink(body.event,env);if(await linkUploadCount(link,env)>=link.maxUploads)throw new Error('This upload link has reached its file limit. Please contact your team.');if(body.operation==='context')return json({name:link.name,expiresAt:link.expiresAt,maxUploads:link.maxUploads});fields=parentPayload(body,link)}catch(error){return json({error:error.message},400)}
-   return signUpload(fields,env);
+   try{
+    const body=await bodyOf(request),link=await resolveUploadLink(body.event,env);
+    const available=link.maxUploads-await linkUploadCount(link,env);
+    if(available<=0)throw Error('This upload link has reached its file limit. Please contact your team.');
+    if(body.operation==='context')return json({name:link.name,expiresAt:link.expiresAt,maxUploads:link.maxUploads,
+      general:link.folder===generalFolder,gameDate:link.gameDate||''});
+    if(body.operation==='batch')return await authorizeBatch(body,link,available,env);
+    if(env.SUBMISSIONS)throw Error('Please reload the upload form.');
+    return signUpload(parentPayload(body,link),env);
+   }catch(error){return json({error:error.message},400)}
   }
   if(path==='/api/upload-links/bootstrap'){
    if(request.method!=='POST'||!equalSecret(request.headers.get('X-Salvo-Parent-Secret'),env.PARENT_GATEWAY_SECRET))return json({error:'Not authorized.'},401);
@@ -96,7 +104,7 @@ export default {
    }
    if(path==='/api/asset'&&request.method==='GET'){
     const id=url.searchParams.get('id')||'';if(!idPattern.test(id))return json({error:'Invalid asset ID.'},400);
-    try{return json(shape(await imagekit(env,'/v1/files/'+id+'/details')))}catch(error){return json({error:error.message},502)}
+    try{return json(await withSubmission(shape(await imagekit(env,'/v1/files/'+id+'/details')),env))}catch(error){return json({error:error.message},502)}
    }
    if(['/api/asset/update','/api/asset/ai-tags'].includes(path)&&request.method==='POST'){
     let body;try{body=await bodyOf(request)}catch(error){return json({error:error.message},400)}

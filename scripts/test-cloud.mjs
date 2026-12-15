@@ -1,3 +1,4 @@
+import {mockSubmissions} from './mock-submissions.mjs';
 import assert from 'node:assert/strict';
 import {createHash,createHmac} from 'node:crypto';
 import {readFile} from 'node:fs/promises';
@@ -7,7 +8,7 @@ import admin from '../cloud/admin.mjs';
 import guest from '../cloud/guest.mjs';
 const site='https://anecdotal-media.github.io',owner='https://salvo-admin.test.workers.dev',gateway='https://salvo-uploads.test.workers.dev';
 const adminEmail='admin@example.invalid',issuer='https://test.cloudflareaccess.com';
-const env={ADMIN_EMAIL:adminEmail,ACCESS_ISSUER:issuer,ACCESS_AUD:'salvo-tests',
+const env={SUBMISSIONS:mockSubmissions(),ADMIN_EMAIL:adminEmail,ACCESS_ISSUER:issuer,ACCESS_AUD:'salvo-tests',
   PARENT_GATEWAY_SECRET:'x'.repeat(64),IMAGEKIT_PRIVATE_KEY:'private_testing',IMAGEKIT_PUBLIC_KEY:'public_example',
   UPLOAD_RATE:{limit:async()=>({success:true})}};
 const {publicKey,privateKey}=await generateKeyPair('RS256');
@@ -60,14 +61,35 @@ const request=(input,path='/api/authorize',origin=site,bindings=env)=>{
  return guest.fetch(new Request(gateway+path,{method:'POST',headers:{Origin:origin,'Content-Type':'application/json',
  'X-Salvo-Request':'parent-upload','Content-Length':String(Buffer.byteLength(body))},body}),bindings);
 };
-const payload={event,fileName:'crest.png',size:431,type:'image/png',folder:'/salvo-soccer/other',operation:'context'};
+const file={fileName:'crest.png',size:431,type:'image/png',people:'Coach A'};
+const details={name:'Example Parent',email:'demo@example.org',permission:true,team:'U12',date:'2027-01-16',eventName:'Wrong event',caption:'Winning goal',credit:'Staff'};
+const payload={event,files:[file,{...file,people:''}],details,folder:'/salvo-soccer/other',operation:'context'};
 for(const path of ['/','/api/upload-links','/api/album-upload','/api/parent-authorize','/api/asset','/api/albums','/api/library','/imagekit'])assert.equal((await request(payload,path)).status,404);
 assert.equal((await request(payload,'/api/link','https://other.example')).status,403);
 assert.equal((await request(payload,'/api/link',site,{...env,UPLOAD_RATE:{limit:async()=>({success:false})}})).status,429);
 const context=await request(payload,'/api/link');
 assert.equal(context.headers.get('Access-Control-Allow-Origin'),site);
-assert.deepEqual(await context.json(),{name:'Spring Cup',maxUploads:2,expiresAt:record.expiresAt});
-const signed=await(await request(payload)).json();
+assert.deepEqual(await context.json(),{general:false,gameDate:'',name:'Spring Cup',maxUploads:2,expiresAt:record.expiresAt});
+const {uploads}=await(await request(payload)).json();
+const [signed,second]=uploads;
+assert.ok(!JSON.stringify(uploads).includes('Example Parent'));
+assert.match(signed.fields.tags,/Spring Cup,U12,2027-01-16/);
+assert.ok(!signed.fields.tags.includes('Wrong event'));
+assert.ok(!signed.fields.tags.includes('Coach A'));
+assert.equal(second.fields.tags.replace('item-2','item-1'),signed.fields.tags);
+assert.notEqual(second.token,signed.token);
+for(const bad of [{name:''},{email:'bad'},{permission:false},{date:'2027-02-30'},{team:'salvo-upload-link-record'},{location:'city,tag'}]){
+  assert.equal((await request({...payload,details:{...details,...bad}})).status,400);
+}
+assert.equal((await request({...payload,files:[file,file,file]})).status,400);
+assert.equal((await request({event,...file})).status,400);
+record.folder='/salvo-soccer/general-uploads';
+assert.equal((await(await request({event},'/api/link')).json()).general,true);
+assert.equal((await request({...payload,details:{...details,eventName:''}})).status,400);
+const general=await(await request({...payload,details:{...details,eventName:'Fall Classic'}})).json();
+assert.match(general.uploads[0].fields.tags,/Fall Classic/);
+assert.equal(general.uploads[0].fields.folder,record.folder);
+record.folder=folder;
 assert.equal(signed.fields.folder,folder);
 const [head,claims,signature]=signed.token.split('.');
 assert.equal(createHmac('sha256',env.IMAGEKIT_PRIVATE_KEY).update(head+'.'+claims).digest('base64url'),signature);

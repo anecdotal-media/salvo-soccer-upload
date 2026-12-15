@@ -37,23 +37,23 @@ export async function handleGuest(request,env,origin=pages){
   const ip=request.headers.get('CF-Connecting-IP')||'unknown';
   if(!(await env.UPLOAD_RATE.limit({key:ip})).success)return fail('Too many requests. Wait a minute and try again.',429);
   const length=Number(request.headers.get('Content-Length'));
-  if(!length||length>4096)return fail('Invalid upload request size.',413);
+  if(!length||length>16000)return fail('Invalid upload request size.',413);
   let input;
   try{input=await request.json()}catch{return fail('Invalid request.',400)}
   if(!input || typeof input.event!=='string'||input.event.length>2000)return fail('Open the event link your team shared.',400);
   try{
-    const {event,fileName,size,type}=input;
+    const {event,files,details}=input;
     const upstream=await app.fetch(new Request('https://internal/api/parent-authorize',{
       method:'POST',headers:{'Content-Type':'application/json','X-Salvo-Parent-Secret':env.PARENT_GATEWAY_SECRET},
-      body:JSON.stringify({event,fileName,size,type,operation:path==='/api/link'?'context':'upload'})
+      body:JSON.stringify({event,files,details,operation:path==='/api/link'?'context':'batch'})
     }),env);
     const data=await upstream.json();
     if(!upstream.ok){
-      if(upstream.status===400 && /^(This upload link|Choose a |Photos must|Videos must|Open the upload link)/.test(data.error))
+      if(upstream.status===400 && /^(Please |This upload link|Choose a |Photos must|Videos must|Open the upload link)/.test(data.error))
         return fail(data.error,400);
       return fail('Uploads are temporarily unavailable. Please try again.',503);
     }
-    const {name,expiresAt,maxUploads,fields,token}=data;
-    return Response.json(path==='/api/link'?{name,expiresAt,maxUploads}:{fields,token},{headers});
+    const {name,expiresAt,maxUploads,gameDate,general,uploads}=data;
+    return Response.json(path==='/api/link'?{name,expiresAt,maxUploads,gameDate,general}:{uploads},{headers});
   }catch{return fail('Could not authorize the upload. Please retry.',502)}
 }
