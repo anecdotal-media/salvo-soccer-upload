@@ -89,13 +89,16 @@
     .help{padding:10px 14px;border:0;margin:0;font-size:12px}
     .library-pane{flex:1;min-width:0;display:flex;flex-direction:column;min-height:0}
     #album-bar{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:12px 22px;background:white;border-bottom:1px solid #dbe3ea}
+/* owner */
     #album-bar>div{margin-right:auto;overflow-wrap:anywhere}
+/* /owner */
     #active-name{font-size:19px;margin:0;line-height:1.35}
     #active-path{font-size:12px;color:#566e80}
     .action{border:1px solid #b9cbd6;padding:10px 14px;background:white;color:#173e59;font-weight:600;font-size:13px;border-radius:7px;display:inline-flex;align-items:center;justify-content:center;gap:8px}
     .action:hover{background:#ebf1f5}
     .primary{background:#b94a13;color:white;border-color:#b94a13}
     .primary:hover{background:#983c0e}
+/* owner */
     dialog{border:1px solid #dbe3ea;border-radius:14px;padding:24px;color:#173e59;width:min(440px,94vw);box-shadow:0 16px 48px #10293926}
     dialog::backdrop{background:#0d293f66}
     dialog h2{margin:0 0 6px;font-size:22px}
@@ -114,6 +117,7 @@
     #file-note{font-size:13px}
     #upload-files svg{stroke:currentColor;stroke-width:2;fill:none;stroke-linecap:round;stroke-linejoin:round}
     .actions{display:flex;gap:10px;justify-content:flex-end;margin-top:20px;align-items:center;flex-wrap:wrap}
+/* /owner */
     @media(max-width:1340px){
       nav{width:100%;padding:6px 12px}
       #albums{margin:0;padding:0}
@@ -130,13 +134,28 @@
       #album-bar .action{font-size:12px;padding:9px 10px}
       nav{padding:5px 8px}
     }
+/* staff */
+    #album-bar{gap:12px 18px}
+    #album-bar .destination{margin-right:auto;overflow-wrap:anywhere}
+    .staff-help{font-size:13px;color:#486171;line-height:1.6}
+    .staff-help b{white-space:nowrap;color:#173e59}
+    #staff-link{border-color:#173e59;color:#173e59}
+    #staff-status:not(:empty),#staff-url{flex-basis:100%;font-size:13px}
+    #staff-status:empty{display:none}
+    #staff-url{min-width:0;padding:9px;border:1px solid #bacbd6;border-radius:6px}
+    @media(max-width:650px){#album-bar .destination{width:auto}#album-bar .staff-help{order:3;width:100%}}
+/* /staff */
   </style>
 </head>
 <body>
   <header>
     <div class="brand"><img src="__LOGO__" alt=""><div><strong>SALVO SOCCER</strong><span>Media library</span></div></div>
-    <a href="https://salvo-soccer-upload-lab.fankymalloon.chatgpt.site/imagekit" id="owner-view" title="Sign in as owner to see live folder updates">Owner sign-in</a>
+<!-- owner -->
     <a href="./library.html">Owner tools</a>
+<!-- /owner -->
+<!-- staff -->
+    <a href="./library.html" title="Manage guest upload invitations with owner sign-in">Owner tools</a>
+<!-- /staff -->
     <a class="dashboard" href="https://imagekit.io/dashboard/media-library" target="_blank" rel="noopener noreferrer">Open ImageKit ↗</a>
   </header>
   <div class="workspace">
@@ -155,10 +174,12 @@
       </button>
       <details id="albums" open>
         <summary><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 7V5a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v2"/><rect x="2" y="7" width="20" height="14" rx="2"/><path d="m2 18 5-5 4 4 5-6 6 6"/></svg>Albums</summary>
+<!-- owner -->
         <div class="album-tools">
           <button id="new-album">＋ New album</button>
         </div>
         <p id="album-status" role="status" hidden></p>
+<!-- /owner -->
         <div id="album-tree">
           <button data-folder="/salvo-soccer/events/winter_kickoff_2027">Winter Kickoff</button>
           <button data-folder="/salvo-soccer/events/spring_cup_2027">Spring Cup</button>
@@ -175,11 +196,12 @@
         <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M2 7V5a2 2 0 0 1 2-2h5l3 3h8a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2zM2 9h20"/></svg>
         All Salvo folders
       </button>
-      <p class="help">Drop files into the open ImageKit folder or choose <b>+ New → File Upload</b>.</p>
+      <p class="help">Create folders in ImageKit with <b>+ New → New Folder</b>.</p>
     </nav>
     <div class="library-pane">
       <section id="album-bar" aria-label="Selected sidebar album" hidden>
-        <div><span id="active-path"></span><h1 id="active-name"></h1></div>
+        <div class="destination"><span id="active-path"></span><h1 id="active-name"></h1></div>
+<!-- owner -->
         <button class="action" id="subalbum">＋ New subfolder</button>
         <button class="action" id="copy-link">
           <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M10 14l4-4m-6 1-2 2a4 4 0 0 0 6 6l3-3m1-3 2-2a4 4 0 0 0-6-6l-3 3"/></svg>
@@ -189,6 +211,16 @@
           <svg aria-hidden="true" viewBox="0 0 24 24" width="17" height="17"><path d="M12 16V3m-5 5 5-5 5 5M4 15v5h16v-5"/></svg>
           Upload files
         </button>
+<!-- /owner -->
+<!-- staff -->
+        <div class="staff-help">Drop files into ImageKit below or choose <b>+ New → File Upload</b></div>
+        <button class="action" id="staff-link" title="Requires ImageKit access">
+          <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M10 14l4-4m-6 1-2 2a4 4 0 0 0 6 6l3-3m1-3 2-2a4 4 0 0 0-6-6l-3 3"/></svg>
+          Copy staff folder link
+        </button>
+        <span role="status" id="staff-status"></span>
+        <input id="staff-url" aria-label="Staff folder link" readonly hidden>
+<!-- /staff -->
       </section>
     <main aria-label="ImageKit media library">
       <div id="widget"></div>
@@ -196,6 +228,7 @@
     </main>
     </div>
   </div>
+<!-- owner -->
   <dialog id="album-dialog" aria-labelledby="album-title" aria-describedby="album-info">
     <h2 id="album-title"></h2>
     <p id="album-info"></p>
@@ -222,11 +255,13 @@
     </div>
   </dialog>
 
+<!-- /owner -->
   <script src="https://unpkg.com/imagekit-media-library-widget@2.5.0/dist/imagekit-media-library-widget.min.js"
           integrity="sha384-45fe7GNCR7xb1lNlNFJS7ldFgkiB9I6yUqe8FjNWKUX3qaa5k4coykCs2mvNElNT" crossorigin="anonymous" defer></script>
   <script>/* ALBUM_SCRIPT */</script>
   <script>
     // ImageKit forwards the host address to its login page.
+    const requestedFolder=new URLSearchParams(location.hash.slice(1)).get('folder');
     if(location.search || location.hash)history.replaceState(null,'',location.pathname);
     window.addEventListener('DOMContentLoaded',()=>{
       const status=document.querySelector('#status');
@@ -277,7 +312,7 @@
         const button=e.target.closest('button[data-folder],button[data-view]');
         if(button)show(button);
       });
-      show(views.querySelector('[data-view="all"]'));
+      show(selectAlbum.initial?.(requestedFolder)||views.querySelector('[data-view="all"]'));
     });
   </script>
 </body>

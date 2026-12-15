@@ -59,12 +59,15 @@ await writeFile(new URL('../docs/upload.html', import.meta.url), html);
 await writeFile(new URL('../docs/index.html', import.meta.url), html);
 let library=await(await app.fetch(new Request(origin+'/library'),{})).text();
 library=library.replaceAll('href="/imagekit"', 'href="https://anecdotal-media.github.io/salvo-soccer-upload/imagekit.html"');
+library=library.replace('<div class="header-actions">','<div class="header-actions"><a class="session" href="'+origin+'/imagekit">Album invitations · Owner sign-in with ChatGPT</a>');
 library=library.replace(/href="data:image\/png;base64,[^"]+"/g, 'href="./favicon.png"');
 library=library.replace('<script type=\"module\">','<script>'+client+'</script><script type=\"module\">');
 await writeFile(new URL('../docs/library.html',import.meta.url),library);
-const albumClient=await readFile(new URL('../web/albums.js',import.meta.url),'utf8');
+const albumClient=(await Promise.all(['album-tree.js','staff-albums.js'].map(name=>
+  readFile(new URL('../web/'+name,import.meta.url),'utf8')))).join('\n');
 const nativeLibrary=(await readFile(new URL('../web/imagekit.html',import.meta.url),'utf8'))
-  .replace('/* ALBUM_SCRIPT */',()=>client+albumClient);
+  .replace(/<!-- owner -->[\s\S]*?<!-- \/owner -->|\/\* owner \*\/[\s\S]*?\/\* \/owner \*\//g,'')
+  .replace('/* ALBUM_SCRIPT */',()=>albumClient);
 const crest=html.match(/<img src="(data:image\/png;base64,[^"]+)"/)[1];
 await writeFile(new URL('../docs/imagekit.html',import.meta.url),nativeLibrary.replace('__LOGO__',()=>crest));
 await writeFile(new URL('../docs/.nojekyll', import.meta.url), '');

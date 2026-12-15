@@ -65,9 +65,10 @@ assert.match(widgetPage,/Owner tools/);
 assert.match(widgetPage,/href="\.\/library.html"/);
 assert.match(widgetPage,/integrity="sha384-[A-Za-z0-9+/]{64}"/);
 assert.doesNotMatch(widgetPage,/__LOGO__|private_|public_|\/api\/upload-links|upload\.html\?event=|PARENT_GATEWAY_SECRET/);
-assert.match(widgetPage,/Copy upload link/);
-assert.match(widgetPage,/New subfolder/);
-assert.match(widgetPage,/New album/);
+assert.match(widgetPage,/Copy staff folder link/);
+assert.match(widgetPage,/New → New Folder/);
+assert.doesNotMatch(widgetPage,/ChatGPT|salvoConnection|window\.open\(|chatgpt\.site|album-invitation|album-upload|Copy upload link|id="upload-files"/i);
+assert.match(staff,/Album invitations · Owner sign-in with ChatGPT/);
 assert.match(widgetPage,/All Salvo folders/);
 assert.doesNotMatch(home,/imagekit\.html|IKMediaLibraryWidget/);
 let settings,onReady,cleared,loaded,navigate;
@@ -79,7 +80,7 @@ const albums={};
 const elementsById={'#views':views,'#albums':albums};
 const status={hidden:false,querySelector:()=>({})};
 const widgetContext={
-  albumControls:()=>()=>{},
+  URLSearchParams,albumControls:()=>()=>{},
   location:{pathname:'/imagekit.html',search:'?event=example',hash:'#example'},
   history:{replaceState:(_,title,url)=>{cleared=url}},
   window:{matchMedia:()=>({matches:false,addEventListener(){}}),addEventListener:(name,fn)=>{if(name==='DOMContentLoaded')onReady=fn},
@@ -112,6 +113,10 @@ assert.equal((await app.fetch(new Request(base+'/imagekit'),{})).status,401);
 const ownerHtml=await (await app.fetch(new Request(base+'/imagekit',{headers:{'oai-authenticated-user-id':'owner'}}),{})).text();
 assert.match(ownerHtml,/cache:'no-store'/);
 assert.match(ownerHtml,/refreshAlbums/);
+assert.match(ownerHtml,/Copy upload link/);
+assert.match(ownerHtml,/New subfolder/);
+assert.match(ownerHtml,/New album/);
+assert.doesNotMatch(ownerHtml,/id="staff-link"/);
 assert.doesNotMatch(ownerHtml,/window.open\(|id="owner-view"|__ALBUM_PAGE__|__LOGO__|ALBUM_SCRIPT|sync-albums/);
 assert.match(await (await app.fetch(new Request(base+'/library'),{})).text(),/href="\/imagekit"/);
 assert.equal(new Set(albumButtons.map(b=>b.dataset.folder||b.dataset.view)).size,albumButtons.length);
@@ -128,7 +133,8 @@ onReady();assert.equal(status.hidden,false,'Dashboard fallback is visible if the
 console.log('Passed: native ImageKit widget, account and event folder, standalone authentication and dashboard fallback.');
 
 // Exercise live changes independently from the cross-origin ImageKit widget.
-const albumSource=await readFile(new URL('../web/albums.js',import.meta.url),'utf8');
+const treeScript=await readFile(new URL('../web/album-tree.js',import.meta.url),'utf8');
+const albumSource=treeScript+await readFile(new URL('../web/albums.js',import.meta.url),'utf8');
 const nodes=new Map();
 class MockNode {
   constructor(){this.dataset={};this.children=[];this.listeners={}}
@@ -198,3 +204,30 @@ await getNode('#album-confirm').onclick();
 assert.equal(attempts,3);
 assert.match(getNode('#action-message').textContent,/Uploaded to Branding › Logos › Wide/);
 console.log('Passed: selected folder, multi-file upload and retry only failed files.');
+
+const staffScript=Array.from(widgetPage.matchAll(/<script>([\s\S]*?)<\/script>/g))[0][1];
+const staffNodes=new Map();
+const staffNode=id=>{
+  if(id==='#album-parent')return null;
+  if(!staffNodes.has(id))staffNodes.set(id,new MockNode());
+  return staffNodes.get(id);
+};
+let copied;
+const location={origin:'https://anecdotal-media.github.io',pathname:'/salvo-soccer-upload/imagekit.html',search:'?event=discard'};
+const pickStaff=vm.runInNewContext(staffScript+'\nalbumControls(()=>{})',{
+  document:{querySelector:staffNode,createElement:()=>new MockNode()},
+  navigator:{clipboard:{writeText:value=>{copied=value}}},location,URL
+});
+pickStaff(pickStaff.initial(dest));
+await staffNode('#staff-link').onclick();
+assert.equal(copied,location.origin+location.pathname+'#folder='+dest);
+assert.equal(pickStaff.initial('/salvo-soccer/_system/upload-links'),undefined);
+assert.equal(pickStaff.initial('/other'),undefined);
+assert.equal(pickStaff.initial('/salvo-soccer/branding/logos').dataset.folder,'/salvo-soccer/branding/logos');
+const entry=[...widgetPage.matchAll(/<script>([\s\S]*?)<\/script>/g)].at(-1)[1];
+const linkContext={...widgetContext,albumControls:()=>pickStaff,location:new URL(copied),
+ window:{...widgetContext.window,IKMediaLibraryWidget:class{constructor(config){settings=config}}}};
+vm.runInNewContext(entry,linkContext);
+onReady();
+assert.equal(settings.mlSettings.initialView.folderPath,dest);
+console.log('Passed: staff link opens the selected ImageKit folder, without guest tokens or owner sign-in.');

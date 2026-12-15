@@ -6,7 +6,7 @@ const withFavicon = html => html.replaceAll('href="./favicon.png"', 'href="'+fav
 const parentPolicy = await read('src/parent-policy.mjs');
 const uploadLinks = await read('src/upload-links.mjs');
 const logo=upload.match(/<img src="(data:image\/png;base64,[^"]+)"/)[1];
-const albumClient=await read('web/albums.js');
+const albumClient=(await read('web/album-tree.js'))+(await read('web/albums.js'));
 const ownerClient=`
 window.salvoConnection={
   isReady:()=>true,
@@ -17,7 +17,7 @@ window.salvoConnection={
 };
 `;
 const ownerAlbums=withFavicon(await read('web/imagekit.html'))
-  .replace(/    <a [^>]*id="owner-view".*?<\/a>/,'')
+  .replace(/<!-- staff -->[\s\S]*?<!-- \/staff -->|\/\* staff \*\/[\s\S]*?\/\* \/staff \*\//g,'')
   .replace('/* ALBUM_SCRIPT */',()=>ownerClient+albumClient)
   .replace('__LOGO__',()=>logo);
 const library=layout.replaceAll('https://anecdotal-media.github.io/salvo-soccer-upload/imagekit.html','/imagekit').replace('__LOGO__',()=>logo).replace('/* LIBRARY_STYLES */',()=>css).replace('// LIBRARY_SCRIPT',()=>client);

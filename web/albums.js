@@ -2,59 +2,10 @@
 // the explicitly selected sidebar path, which stays visible above the frame.
 function albumControls(show){
   const $=selector=>document.querySelector(selector);
-  const root='/salvo-soccer';
-  const tree=$('#album-tree'), parent=$('#album-parent'), dialog=$('#album-dialog');
+  const {make,buttons,renderTree,original,labels,expanded,trail,title,parentOf,root}=albumTree(show);
+  const parent=$('#album-parent'),dialog=$('#album-dialog');
   const session=window.salvoConnection;
-  const original=new Map([...tree.querySelectorAll('[data-folder]')].map(b=>[b.dataset.folder,b.textContent]));
-  const labels=new Map([...original,[root,'Salvo Soccer'],[root+'/test-uploads','Programs']]);
-  const expanded=new Set([root+'/events',root+'/test-uploads',root+'/coaches',root+'/branding',root+'/branding/logos']);
-  const parentOf=path=>path.slice(0,path.lastIndexOf('/'));
-  const title=path=>labels.get(path)||path.split('/').pop().replace(/[_-]+/g,' ').replace(/\b\w/g,c=>c.toUpperCase());
-  const trail=folder=>folder===root?title(root):folder.slice(root.length+1).split('/').map((_,i,parts)=>title(root+'/'+parts.slice(0,i+1).join('/'))).join(' › ');
-  const buttons=new Map();
   let selected='',target='',busy=false,revision=0;
-  function make(tag,text){
-    const element=document.createElement(tag);
-    if(text)element.textContent=text;
-    return element;
-  }
-  function renderTree(paths){
-    const children=new Map();
-    for(const path of paths){
-      for(let item=path;item.startsWith(root+'/');item=parentOf(item)){
-        const key=parentOf(item);
-        if(!children.has(key))children.set(key,new Set());
-        children.get(key).add(item);
-      }
-    }
-    tree.replaceChildren();buttons.clear();
-    parent.replaceChildren(new Option('Top level · Salvo Soccer',root));
-    function branch(folder,container,depth){
-      for(const path of children.get(folder)||[]){
-        const row=make('div'),name=make('button',title(path));
-        name.dataset.folder=path;name.title=trail(path);
-        if(path===selected)name.setAttribute('aria-current','page');
-        row.className='album-row';buttons.set(path,name);
-        if(depth<4)parent.add(new Option(trail(path),path));
-        if(children.has(path)){
-          const toggle=make('button'),group=make('div');
-          toggle.className='expand';group.className='branch';
-          toggle.setAttribute('aria-label','Toggle '+title(path)+' subfolders');
-          const update=()=>{
-            group.hidden=!expanded.has(path);
-            toggle.setAttribute('aria-expanded',String(!group.hidden));
-          };
-          toggle.addEventListener('click',()=>{
-            if(group.hidden)expanded.add(path);else expanded.delete(path);
-            update();
-          });
-          update();row.append(toggle,name);container.append(row,group);branch(path,group,depth+1);
-        }else{row.append(name);container.append(row)}
-      }
-    }
-    branch(root,tree,0);
-    if(selected&&!buttons.has(selected))show($('#views [data-view="all"]'));
-  }
   function select(button){
     selected=button.dataset.folder||'';
     $('#album-bar').hidden=!selected||selected===root;
@@ -149,7 +100,7 @@ function albumControls(show){
         wasConnected=false;
         treeVersion++;
         lastTree='';
-        renderTree(original.keys());
+        renderTree(original.keys(),selected);
         notice.textContent='Owner session ended. Showing standard albums.';
         notice.hidden=false;
       }
@@ -171,7 +122,7 @@ function albumControls(show){
       if(key===lastTree)return;
       const focus=document.activeElement;
       const focusedPath=focus?.dataset?.folder;
-      renderTree(paths);
+      renderTree(paths,selected);
       lastTree=key;
       if(focusedPath&&buttons.has(focusedPath))buttons.get(focusedPath).focus({preventScroll:true});
     }catch{
@@ -198,7 +149,7 @@ function albumControls(show){
       for(let path=location;path!==root;path=parentOf(path))expanded.add(path);
       treeVersion++;lastTree='';
       labels.set(folder,name);
-      renderTree([...buttons.keys(),folder]);
+      renderTree([...buttons.keys(),folder],selected);
       $('#albums').open=true;
       dialog.close();
       const button=buttons.get(folder);
@@ -293,7 +244,7 @@ function albumControls(show){
   $('#subalbum').onclick=()=>open('sub');
   $('#upload-files').onclick=()=>open('upload');
   $('#copy-link').onclick=()=>open('link');
-  renderTree(original.keys());
+  renderTree(original.keys(),selected);
   refreshAlbums();
   return select;
 }
