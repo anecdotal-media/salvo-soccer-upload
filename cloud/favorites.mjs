@@ -16,12 +16,12 @@ const fail=(error,status)=>Response.json({error},{status});
 const endpoint=id=>'/v1/files/'+id+'/details';
 const club=env=>env.FAVORITES.get(env.FAVORITES.idFromName('salvo-soccer'));
 
-export async function favoriteRequest(request,env){
+export async function favoriteRequest(request,env,staff=false){
   if(request.method!=='POST')return fail('Use POST.',405);
   const body=await request.json().catch(()=>null);
   if(!/^[a-f0-9]{24}$/i.test(body?.id)||typeof body.id!=='string'||
     !(typeof body.favorite==='boolean'||body.action==='status'))return fail('Invalid favorite request.',400);
-  return club(env).fetch('https://favorites/item',post({id:body.id,favorite:body.favorite}));
+  return club(env).fetch('https://favorites/item',post({id:body.id,favorite:body.favorite,staff}));
 }
 export async function scanFavorites(env){
   const result=await club(env).fetch('https://favorites/scan');
@@ -38,8 +38,8 @@ export class FavoriteManager{
   fetch(request){
     const work=this.tail.then(async()=>{
       if(new URL(request.url).pathname==='/scan')return await this.scan();
-      const {id,favorite}=await request.json();
-      return await this.item(id,favorite);
+      const {id,favorite,staff}=await request.json();
+      return await this.item(id,favorite,false,staff);
     }).catch(()=>fail('Could not confirm the favorite. Refresh the library and try again.',502));
     this.tail=work.then(()=>{});
     return work;
@@ -72,9 +72,9 @@ export class FavoriteManager{
     await this.store.put('extension',created.id);
     return created.id;
   }
-  async item(id,favorite,scan=false){
+  async item(id,favorite,scan=false,staff=false){
     const file=await this.api(endpoint(id));
-    if(file.fileId!==id||!eligible(file))return fail('Choose a photo or video in a Salvo folder.',400);
+    if(file.fileId!==id||!eligible(file)||(staff&&file.isPrivateFile))return fail('Choose a photo or video in a Salvo folder.',400);
     const tags=new Set(file.tags||[]);
     if(favorite!==undefined&&favorite!==tags.has(star)){
       const change=await this.api('/v1/files/'+(favorite?'addTags':'removeTags'),post({fileIds:[id],tags:[star]}));

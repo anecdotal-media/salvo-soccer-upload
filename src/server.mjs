@@ -5,6 +5,8 @@ const pagesBridge = __BRIDGE_PAGE__;
 __PARENT_POLICY__
 __UPLOAD_LINKS__
 const json=(data,status=200)=>Response.json(data,{status,headers:{'Cache-Control':'no-store','X-Content-Type-Options':'nosniff'}});
+const staffAsset=file=>file?.filePath?.startsWith('/salvo-soccer/')&&!file.filePath.startsWith('/salvo-soccer/_system/')&&!file.isPrivateFile&&!file.tags?.includes(linkTag);
+const staffShape=file=>{const item=shape(file);delete item.customMetadata;return item};
 const idPattern=/^[a-f0-9]{24}$/i;
 const shape=asset=>Object.fromEntries(['fileId','name','url','thumbnail','size','width','height','fileType','filePath','tags','AITags','description','createdAt','updatedAt','isPrivateFile','customMetadata','extensionStatus'].filter(key=>asset[key]!==undefined).map(key=>[key,asset[key]]));
 async function imagekit(env,path,options={}){
@@ -71,8 +73,9 @@ export default {
   }
   if(path.startsWith('/api/')){
    if(!authenticated)return json({error:'Sign in to this private workspace to continue.'},401);
+   const staff=context?.staff===true;
    const configured=Boolean(env.IMAGEKIT_PRIVATE_KEY&&env.IMAGEKIT_PUBLIC_KEY);
-   if(path==='/api/config'&&request.method==='GET')return json({configured,aiTagging:true,visualSearch:false});
+   if(path==='/api/config'&&request.method==='GET')return json({configured,aiTagging:!staff,visualSearch:false,role:staff?'staff':'admin'});
    if(!configured)return json({error:'ImageKit server credentials are missing.'},503);
    if(request.method==='POST'&&(request.headers.get('X-Salvo-Request')!=='upload'||request.headers.get('Origin')!==url.origin))return json({error:'Invalid request origin.'},403);
    if(path==='/api/upload-auth'&&request.method==='POST'){
@@ -100,11 +103,15 @@ export default {
    }
    if(path==='/api/library'&&request.method==='GET'){
     const offset=Number(url.searchParams.get('offset')||0);if(!Number.isInteger(offset)||offset<0||offset>100000)return json({error:'Invalid library offset.'},400);
-    try{const query=new URLSearchParams({searchQuery:'tags EXISTS OR tags NOT EXISTS',type:'file',sort:'DESC_CREATED',limit:'100',skip:String(offset)});const data=await imagekit(env,'/v1/files?'+query);if(!Array.isArray(data))throw new Error('ImageKit returned an unexpected library response.');return json({assets:data.filter(a=>a.fileId&&!a.tags?.includes(linkTag)).map(shape),nextOffset:data.length===100?offset+100:null});}catch(error){return json({error:error.message},502)}
+    try{const query=new URLSearchParams({searchQuery:'tags EXISTS OR tags NOT EXISTS',type:'file',sort:'DESC_CREATED',limit:'100',skip:String(offset)});const data=await imagekit(env,'/v1/files?'+query);if(!Array.isArray(data))throw new Error('ImageKit returned an unexpected library response.');return json({assets:data.filter(a=>a.fileId&&!a.tags?.includes(linkTag)&&(!staff||staffAsset(a))).map(staff?staffShape:shape),nextOffset:data.length===100?offset+100:null});}catch(error){return json({error:error.message},502)}
    }
    if(path==='/api/asset'&&request.method==='GET'){
     const id=url.searchParams.get('id')||'';if(!idPattern.test(id))return json({error:'Invalid asset ID.'},400);
-    try{return json(await withSubmission(shape(await imagekit(env,'/v1/files/'+id+'/details')),env))}catch(error){return json({error:error.message},502)}
+    try{
+      const asset=await imagekit(env,'/v1/files/'+id+'/details');
+      if(staff)return staffAsset(asset)?json(staffShape(asset)):json({error:'File unavailable.'},404);
+      return json(await withSubmission(shape(asset),env))
+    }catch(error){return json({error:error.message},502)}
    }
    if(['/api/asset/update','/api/asset/ai-tags'].includes(path)&&request.method==='POST'){
     let body;try{body=await bodyOf(request)}catch(error){return json({error:error.message},400)}
@@ -114,7 +121,10 @@ export default {
      if(!Array.isArray(body.tags)||body.tags.length>40||body.tags.some(t=>typeof t!=='string'||!t.trim()||t.length>100||t.includes(','))||typeof body.description!=='string'||body.description.length>2000)return json({error:'Use up to 40 comma-separated tags (100 characters each) and a description under 2,000 characters.'},400);
      try{
        const current=await imagekit(env,'/v1/files/'+body.id+'/details');
-       const tags=new Set(body.tags.map(t=>t.trim()).filter(t=>t.toLowerCase()!=='salvo-favorite'));
+       if(staff&&!staffAsset(current))return json({error:'File unavailable.'},404);
+       const internal=/^(salvo-|batch-|item-|parent-upload$|upload-test$)/i;
+       const tags=new Set(body.tags.map(t=>t.trim()).filter(t=>!internal.test(t)));
+       for(const t of current.tags||[])if(internal.test(t))tags.add(t);
        if(current.tags?.includes('salvo-favorite'))tags.add('salvo-favorite');
        // Preserve tags added by AI or staff since the editor opened.
        if(Array.isArray(body.originalTags))for(const t of current.tags||[])if(!body.originalTags.includes(t))tags.add(t);
@@ -124,7 +134,7 @@ export default {
      try{const asset=await imagekit(env,'/v1/files/'+body.id+'/details');if(asset.fileType!=='image')return json({error:'AI labeling is available for images only.'},400)}catch(error){return json({error:error.message},502)}
      update={extensions:[{name:'aws-auto-tagging',maxTags:12,minConfidence:80}]};
     }
-    try{return json(shape(await imagekit(env,'/v1/files/'+body.id+'/details',{method:'PATCH',body:JSON.stringify(update)})))}catch(error){return json({error:error.message},502)}
+    try{return json((staff?staffShape:shape)(await imagekit(env,'/v1/files/'+body.id+'/details',{method:'PATCH',body:JSON.stringify(update)})))}catch(error){return json({error:error.message},502)}
    }
    return json({error:'Not found'},404);
   }

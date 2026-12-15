@@ -24,10 +24,8 @@ const session=`window.salvoConnection={isReady:()=>true,request:(path,options={}
 const albumSource=await read("web/albums.js");
 const albums=normalize(without(native,'staff').replace('/* ALBUM_SCRIPT */',()=>session+'\n'+tree+'\n'+albumSource)
   .replace('<a href="./library.html">Owner tools</a>','<a href="./library.html">Manage guest links</a><a href="/cdn-cgi/access/logout">Sign out</a>'));
-const client=await read('web/library.js'),css=await read('web/library.css');
-const library=normalize((await read('web/library.html'))
-  .replaceAll(base+'imagekit.html','/imagekit').replace('Upload in ImageKit ↗','Albums & uploads')
-  .replace('<span>Owner tools</span>','<span>Media library · Administrator</span>').replace('<title>Owner Tools','<title>Media library')
+const client=tree+'\n'+albumSource+'\n'+await read('web/library.js'),css=await read('web/library.css');
+const library=normalize((await read('web/library.html')).replace('<!-- ALBUM_DIALOG -->',native.match(/<dialog id="album-dialog"[\s\S]*?<\/dialog>/)[0])
   .replace('>Event upload links</button>','>Event upload links</button><a class="session" href="/cdn-cgi/access/logout">Sign out</a>')
   .replace('/* LIBRARY_STYLES */',()=>css+'\n.header-actions{flex-wrap:wrap}.header-actions a.session{text-decoration:none}.header-actions #session{display:none}')
   .replace('// LIBRARY_SCRIPT',()=>client));
@@ -53,10 +51,14 @@ export async function buildPages({guest,admin,output='dist/pages',local=false}){
   await mkdir(dir,{recursive:true});
   const staff=await read('web/staff-albums.js');
   const widget=without(native,'owner').replace('https://salvo-admin.salvo-soccer-upload.workers.dev/library.html',admin+'/library.html').replace('/* ALBUM_SCRIPT */',()=>tree+'\n'+staff)
-     .replace('__LOGO__',()=>logo).replace('href="./library.html" title="Manage guest upload invitations with owner sign-in">Owner tools','href="'+admin+'/library.html" title="Administrator sign-in required">Guest invitations');
+     .replace('__LOGO__',()=>logo).replace('href="./library.html" title="Manage guest upload invitations with owner sign-in">Owner tools','href="'+admin+'/library.html" title="Open the Salvo staff library">Salvo dashboard');
   const upload=source.replaceAll(oldGateway,guest).replace('<head>','<head><meta name="referrer" content="no-referrer"><meta name="robots" content="noindex">');
-  const redirect='<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Guest invitations · Salvo Soccer</title><meta name="referrer" content="no-referrer"><link rel="icon" href="./favicon.png"><meta http-equiv="refresh" content="0;url='+admin+'/library.html"></head><body><a href="'+admin+'/library.html">Manage guest invitations</a></body></html>';
-  for(const [file,content] of Object.entries({'imagekit.html':widget,'index.html':upload,'upload.html':upload,'library.html':redirect,'.nojekyll':''})){
+  const redirect=`<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Staff library · Salvo Soccer</title><meta name="referrer" content="no-referrer"><link rel="icon" href="./favicon.png"><script>
+  const dest=new URL('${admin}/library.html');
+  if(location.hash==='#favorites'||location.hash.startsWith('#folder=/salvo-soccer/'))dest.hash=location.hash;
+  location.replace(dest.href);
+  </script></head><body><a href="${admin}/library.html">Open Salvo staff library</a></body></html>`;
+  for(const [file,content] of Object.entries({'native.html':widget.replace('>Admin grid ↗','>Star in Salvo ↗'),'imagekit.html':redirect,'index.html':upload,'upload.html':upload,'library.html':redirect,'.nojekyll':''})){
     if(/chatgpt|oai-authenticated|private_|[?&]event=.+?\./i.test(content))throw new Error('Unexpected private content in '+file);
     await writeFile(resolve(dir,file),content);
   }

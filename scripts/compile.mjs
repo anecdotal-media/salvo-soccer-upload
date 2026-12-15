@@ -20,5 +20,5 @@ const ownerAlbums=withFavicon(await read('web/imagekit.html'))
   .replace(/<!-- staff -->[\s\S]*?<!-- \/staff -->|\/\* staff \*\/[\s\S]*?\/\* \/staff \*\//g,'')
   .replace('/* ALBUM_SCRIPT */',()=>ownerClient+albumClient)
   .replace('__LOGO__',()=>logo);
-const library=layout.replaceAll('https://anecdotal-media.github.io/salvo-soccer-upload/imagekit.html','/imagekit').replace('__LOGO__',()=>logo).replace('/* LIBRARY_STYLES */',()=>css).replace('// LIBRARY_SCRIPT',()=>client);
+const library=layout.replace('<!-- ALBUM_DIALOG -->',(await read('web/imagekit.html')).match(/<dialog id="album-dialog"[\s\S]*?<\/dialog>/)[0]).replaceAll('https://anecdotal-media.github.io/salvo-soccer-upload/imagekit.html','/imagekit').replace('__LOGO__',()=>logo).replace('/* LIBRARY_STYLES */',()=>css).replace('// LIBRARY_SCRIPT',()=>albumClient+'\n'+client);
 await writeFile(new URL('../worker/index.js',import.meta.url),template.replace('__UPLOAD_LINKS__',()=>uploadLinks).replace('__PARENT_POLICY__',()=>parentPolicy).replace('__UPLOAD_PAGE__',()=>JSON.stringify(withFavicon(upload))).replace('__LIBRARY_PAGE__',()=>JSON.stringify(withFavicon(library))).replace('__ALBUM_PAGE__',()=>JSON.stringify(ownerAlbums)).replace('__BRIDGE_PAGE__',()=>JSON.stringify(withFavicon(bridge))));

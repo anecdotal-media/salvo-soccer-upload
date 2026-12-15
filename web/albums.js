@@ -1,10 +1,10 @@
 // The ImageKit frame does not report its current folder. All actions target
 // the explicitly selected sidebar path, which stays visible above the frame.
-function albumControls(show){
+function albumControls(show,options={}){
   const $=selector=>document.querySelector(selector);
   const {make,buttons,renderTree,original,labels,expanded,trail,title,parentOf,root}=albumTree(show);
   const parent=$('#album-parent'),dialog=$('#album-dialog');
-  const session=window.salvoConnection;
+  const session=options.session||window.salvoConnection;
   let selected='',target='',busy=false,revision=0;
   function select(button){
     selected=button.dataset.folder||'';
@@ -86,6 +86,7 @@ function albumControls(show){
       $('#link-expiry').textContent='Anyone with this link can upload until '+new Date(result.expiresAt).toLocaleDateString()+' or until the folder reaches its file limit.';
       action('Copy link',()=>copy(result.url));
       await copy(result.url);
+      if(create)options.onInvitation?.();
     });
   }
   // Keep private folder names in memory and only read them in a signed-in session.
@@ -120,6 +121,7 @@ function albumControls(show){
       notice.hidden=true;
       const key=JSON.stringify(paths);
       if(key===lastTree)return;
+      options.onPaths?.(paths);
       const focus=document.activeElement;
       const focusedPath=focus?.dataset?.folder;
       renderTree(paths,selected);
@@ -153,7 +155,7 @@ function albumControls(show){
       $('#albums').open=true;
       dialog.close();
       const button=buttons.get(folder);
-      show(button);button.scrollIntoView({block:'nearest'});
+      show(button);buttons.get(folder).scrollIntoView({block:'nearest'});
     });
   }
   const picker=$('#file-picker'),queue=$('#file-queue');
@@ -176,7 +178,7 @@ function albumControls(show){
   dialog.addEventListener('cancel',event=>{if(sending)event.preventDefault()});
   dialog.addEventListener('close',()=>{
     picker.value='';queue.replaceChildren();files=[];
-    if(changed&&buttons.has(target))show(buttons.get(target));
+    if(changed&&buttons.has(target))show(buttons.get(target),true);
     changed=false;
   });
   function sendFiles(){
@@ -245,6 +247,7 @@ function albumControls(show){
   $('#upload-files').onclick=()=>open('upload');
   $('#copy-link').onclick=()=>open('link');
   renderTree(original.keys(),selected);
-  refreshAlbums();
+  if(!options.session)refreshAlbums();
+  Object.assign(select,{buttons,title,trail,expanded,labels,refreshAlbums,renderTree,parentOf});
   return select;
 }

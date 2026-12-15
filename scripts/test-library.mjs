@@ -34,6 +34,10 @@ assert.equal(context.findAssets([{...asset,AITags:[]}],{...state,q:'',view:'unta
 const starredAsset={...asset,tags:['salvo-favorite','team huddle']};
 assert.deepEqual(context.findAssets([asset,starredAsset],{...state,q:'huddle',view:'favorites'}),[starredAsset]);
 assert.equal(context.findAssets([asset],{...state,q:'',view:'favorites'}).length,0);
+const general={...asset,filePath:'/salvo-soccer/general-uploads/photo.jpg',tags:['General']};
+const logo={...general,tags:['Winter Training']};
+assert.deepEqual(context.findAssets([general,logo],{...state,q:'',tag:'General'}),[general]);
+assert.equal(context.findAssets([general,logo],{...state,q:'',view:'videos'}).length,0);
 const old={...asset,fileId:'b'.repeat(24),createdAt:'2020-01-01T00:00:00Z'};
 assert.equal(context.findAssets([old,asset],{...state,q:''})[0].fileId,id,'Newest first across folders');
 assert.equal(context.findAssets([old,asset],{...state,q:'',days:'7'},Date.parse('2026-11-02T00:00:00Z')).length,1);

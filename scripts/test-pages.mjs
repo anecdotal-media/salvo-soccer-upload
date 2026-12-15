@@ -55,9 +55,12 @@ assert.ok(!home.includes('id="gallery"'));assert.ok(!home.includes('id="program"
 const staff=await readFile(new URL('../dist/pages/library.html',import.meta.url),'utf8');assert.match(staff,/salvo-admin\.salvo-soccer-upload\.workers\.dev\/library\.html/);
 console.log('Passed: event link requirement, folder-free parent flow, upload-only landing page and separate staff library.');
 
-const widgetPage=await readFile(new URL('../dist/pages/imagekit.html',import.meta.url),'utf8');
+const oldBookmark=await readFile(new URL('../dist/pages/imagekit.html',import.meta.url),'utf8');
+assert.equal(oldBookmark,staff);
+assert.match(oldBookmark,/location.replace/);
+const widgetPage=await readFile(new URL('../dist/pages/native.html',import.meta.url),'utf8');
 assert.doesNotMatch(staff+home+widgetPage,/chatgpt|oai-authenticated|private_/i);
-assert.match(widgetPage,/Guest invitations/);
+assert.match(widgetPage,/Salvo dashboard/);
 assert.match(widgetPage,/salvo-admin\.salvo-soccer-upload\.workers\.dev\/library\.html/);
 assert.match(widgetPage,/New → File Upload/);
 assert.match(widgetPage,/integrity="sha384-[A-Za-z0-9+/]{64}"/);
@@ -115,7 +118,7 @@ assert.match(ownerHtml,/New subfolder/);
 assert.match(ownerHtml,/New album/);
 assert.doesNotMatch(ownerHtml,/id="staff-link"/);
 assert.doesNotMatch(ownerHtml,/window.open\(|id="owner-view"|__ALBUM_PAGE__|__LOGO__|ALBUM_SCRIPT|sync-albums/);
-assert.match(await (await app.fetch(new Request(base+'/library'),{})).text(),/href="\/imagekit"/);
+assert.match(await (await app.fetch(new Request(base+'/library'),{})).text(),/native\.html/);
 assert.equal(new Set(albumButtons.map(b=>b.dataset.folder||b.dataset.view)).size,albumButtons.length);
 for(const button of albumButtons.slice(1)){
   choose(button);

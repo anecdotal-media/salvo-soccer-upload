@@ -1,3 +1,5 @@
+import {staffLogin,activeStaff} from './staff.mjs';
+export {StaffDirectory} from './staff.mjs';
 import {scanFavorites} from './favorites.mjs';
 export {FavoriteManager} from './favorites.mjs';
 import {SignJWT,jwtVerify} from 'jose';
@@ -9,7 +11,8 @@ const headers={'Cache-Control':'no-store','Referrer-Policy':'same-origin','X-Fra
  'Content-Security-Policy':"default-src 'none'; img-src data:; style-src 'unsafe-inline'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'",
  'X-Content-Type-Options':'nosniff','X-Robots-Tag':'noindex, nofollow'};
 function login(message='',status=200,album=false) {
- const page=`<!doctype html><html lang="en"><head><title>Administrator sign-in · Salvo Soccer</title>
+ const nonce=crypto.randomUUID();
+ const page=`<!doctype html><html lang="en"><head><title>Staff sign-in · Salvo Soccer</title>
  <meta name="viewport" content="width=device-width,initial-scale=1"><link rel="icon" href="${logo}">
  <style>
  *{box-sizing:border-box}body{font:16px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Arial,sans-serif;color:#16384f;background:#f3f6f8;margin:0}
@@ -22,13 +25,14 @@ function login(message='',status=200,album=false) {
  button:hover{background:#923707}a{color:#174563;font-size:14px}a:focus-visible,input:focus-visible,button:focus-visible{outline:3px solid #e88446;outline-offset:3px}
  footer{padding-top:18px;border-top:1px solid #d9e2e7;text-align:center}p[role=alert]{color:#a8311c;font-weight:600}
  </style></head><body><header><img src="${logo}" alt=""><div><b>SALVO SOCCER</b><span>Media library</span></div></header>
- <main><h1>Administrator sign-in</h1><p>Manage guest upload links and event folders.</p>
+ <main><h1>Staff sign-in</h1><p>Use your Salvo library email and password to browse, upload and favorite media.</p>
  <form action="/login" method="post"><input type="hidden" name="next" value="${album?'/imagekit':'/library.html'}">
+ <input type="hidden" id="destination" name="destination"><script nonce="${nonce}">document.getElementById('destination').value=location.hash;</script>
  <label for="email">Email address</label><input id="email" type="email" name="email" autocomplete="username" required maxlength="254">
  <label for="password">Password</label><input id="password" type="password" name="password" autocomplete="current-password" required maxlength="160">
  ${message?'<p role="alert">'+message+'</p>':''}<button>Sign in</button></form>
- <footer><a href="https://anecdotal-media.github.io/salvo-soccer-upload/imagekit.html">Open staff library</a></footer></main></body></html>`;
- return new Response(page,{status,headers:{...headers,'Content-Type':'text/html; charset=utf-8'}});
+ <footer><p>Need access? Ask your Salvo administrator for a staff login.</p><a href="https://anecdotal-media.github.io/salvo-soccer-upload/native.html">Open native ImageKit tools</a></footer></main></body></html>`;
+ return new Response(page,{status,headers:{...headers,'Content-Security-Policy':headers['Content-Security-Policy']+"; script-src 'nonce-"+nonce+"'",'Content-Type':'text/html; charset=utf-8'}});
 }
 function redirect(path,token=''){
  return new Response(null,{status:303,headers:{...headers,Location:path,'Set-Cookie':
@@ -46,20 +50,31 @@ export default {async scheduled(event,env){await scanFavorites(env)},async fetch
   if(!(await env.LOGIN_RATE.limit({key:request.headers.get('CF-Connecting-IP')||'local'})).success)
     return login('Too many attempts. Please try again in one minute.',429);
   const data=await request.formData(),album=data.get('next')==='/imagekit';
+  const fragment=String(data.get('destination')||'');
   const email=String(data.get('email')).trim().toLowerCase();
   // Only the generated 192-bit random credential can be provisioned. No human-chosen passwords.
   const hash=new Uint8Array(await crypto.subtle.digest('SHA-256',encode(data.get('password'))));
   const diff=hash.reduce((value,byte,i)=>value|(byte^parseInt(env.ADMIN_PASSWORD_HASH.slice(i*2,i*2+2),16)),0);
-  if(diff!==0||email!==env.ADMIN_EMAIL.toLowerCase())return login('Check your email address and password.',401,album);
-  const token=await new SignJWT({}).setProtectedHeader({alg:'HS256'}).setAudience(origin).setSubject(email)
+  const admin=diff===0&&email===env.ADMIN_EMAIL.toLowerCase();
+  const version=admin?null:await staffLogin(env,email,data.get('password'));
+  if(!admin&&!version)return login('Check your email address and password.',401,album);
+  const token=await new SignJWT(admin?{role:'admin'}:{role:'staff',version}).setProtectedHeader({alg:'HS256'}).setAudience(origin).setSubject(email)
     .setIssuedAt().setExpirationTime('8h').sign(key);
-  return redirect(album?'/imagekit':'/library.html',token);
+  const dest=/^#(?:favorites|staff|links|folder=\/salvo-soccer\/[\w/-]+)$/.test(fragment)?fragment:'';
+  return redirect(album&&admin?'/imagekit':'/library.html'+dest,token);
  }
  const token=request.headers.get('Cookie')?.split(/;\s*/).find(item=>item.startsWith(sessionName+'='))?.slice(sessionName.length+1);
  if(ready&&token){
-  const session=await jwtVerify(token,key,{algorithms:['HS256'],audience:origin,subject:env.ADMIN_EMAIL.toLowerCase(),
+  const session=await jwtVerify(token,key,{algorithms:['HS256'],audience:origin,
    requiredClaims:['exp','iat'],maxTokenAge:'8h'}).catch(()=>null);
-  if(session)return pathname==='/login'?redirect('/library.html',token):handleAdmin(request,env);
+  if(session){
+   const {role,version,sub}=session.payload;
+   const admin=(!role||role==='admin')&&sub===env.ADMIN_EMAIL.toLowerCase();
+   if(admin||role==='staff'&&await activeStaff(env,sub,version)){
+     if(pathname==='/login')return redirect('/library.html',token);
+     return handleAdmin(request,env,admin?'admin':'staff');
+   }
+  }
  }
  if(pathname.startsWith('/api/')||request.method!=='GET')return Response.json({error:'Sign in again to continue.'},{status:401,headers});
  return login('',200,pathname==='/imagekit');

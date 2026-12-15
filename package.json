@@ -9,7 +9,7 @@
     "test": "npm run compile && node scripts/test-api.mjs && node scripts/test-library.mjs && node scripts/test-parent-upload.mjs && npm run test:cloud",
     "compile": "node scripts/compile.mjs",
     "build:cloud": "node scripts/stage-pages.mjs",
-    "test:cloud": "npm run build:cloud && node scripts/test-cloud.mjs && node scripts/test-pages.mjs && node scripts/test-favorites.mjs",
+    "test:cloud": "npm run build:cloud && node scripts/test-cloud.mjs && node scripts/test-pages.mjs && node scripts/test-favorites.mjs && node scripts/test-staff.mjs",
     "demo": "node scripts/rehearsal.mjs",
     "demo:check": "node scripts/verify-rehearsal.mjs",
     "publish:pages": "node scripts/stage-pages.mjs --publish"

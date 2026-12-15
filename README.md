@@ -1,7 +1,7 @@
 # Salvo Soccer media library
 
-- [Staff library](https://anecdotal-media.github.io/salvo-soccer-upload/imagekit.html) uses ImageKit accounts. Select an album in the sidebar, then drop files into ImageKit or choose **+ New → File Upload**. Staff folder links require ImageKit access.
-- [Guest invitations](https://salvo-admin.salvo-soccer-upload.workers.dev/library.html) uses a separate administrator password. Select an event and choose **Copy guest upload link**. The **Manage links** dialog supports creating, closing and renewing invitations. **Albums & uploads** includes controls for nested albums.
+- Open the [Salvo staff dashboard](https://salvo-admin.salvo-soccer-upload.workers.dev/library.html) with your individual Salvo login. Select a folder, then drop files or choose **Upload files**. Use **Copy staff folder link** for teammates. The optional **ImageKit tools** view uses separate ImageKit accounts.
+- Administrators use **Staff access → Create login** for each teammate and **Manage links** for guest invitations. To invite a contributor to a specific album, open the album and choose **Copy guest upload link**.
 - Parents open their event invitation on GitHub Pages without an account. The bare uploader URL does not grant access. Keep invitations private.
 
 ## Hosting
@@ -16,7 +16,7 @@ Legacy hosting source remains for regression tests and recovery. The published p
 
 ## Library features and invitation records
 
-The administrator dashboard loads the account across folders, newest first. Search uses filenames, tags, descriptions, custom metadata and generated AI labels. Saved searches and favorites are browser-local. Selection supports copying public links or exporting a CSV manifest. Tag and description edits save to ImageKit. Generating labels manually requests the ImageKit AWS auto-tagging extension with a minimum 80% confidence and up to 12 labels. Review extension usage before running it.
+The dashboard opens newest first. Staff can browse shared Salvo folders, filter by exact tag, and star photos or videos in the grid or preview. Shared favorites stay in their original folders. The first star on an eligible image requests AI tagging within the configured monthly limit. Saved searches stay in the browser. Administrators can also manage albums, edit metadata, review private submissions and manage guest invitations.
 
 The private tagged images in `/salvo-soccer/_system/upload-links` hold invitation metadata. They are hidden from the custom library. Keep these records intact to preserve invitations. Guest links default to 90 days and 200 files per folder. The server chooses the folder from the record and checks the current link version, expiration and folder count before authorizing a transfer.
 

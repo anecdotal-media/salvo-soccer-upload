@@ -125,7 +125,7 @@ const login=(email=adminEmail,pass=generated,origin=owner,extra={})=>{
 assert.equal((await access('/api/library')).status,401);
 const loginPage=await access('/library.html');
 assert.equal(loginPage.headers.get('Referrer-Policy'),'same-origin','Browser form posts must retain the local Origin');
-assert.match(await loginPage.text(),/Administrator sign-in/);
+assert.match(await loginPage.text(),/Staff sign-in/);
 assert.equal((await login(adminEmail,generated,'null')).status,403);
 assert.equal((await login('stranger@example.com')).status,401);
 assert.equal((await login(adminEmail,'wrong')).status,401);

@@ -18,7 +18,7 @@ assert.notEqual(auth.token,auth2.token,'Every upload gets a unique token');
 assert.equal((await handler.fetch(req('/api/upload-auth',{method:'POST',headers:{...headers,Origin:'https://wrong.example'}}),env)).status,403);
 const privateHome=await(await handler.fetch(req('/'),env)).text();
 assert.match(privateHome,/Owner tools/);
-assert.match(privateHome,/Upload in ImageKit/);
+assert.match(privateHome,/Upload files/);
 const html=await(await handler.fetch(req('/upload'),env)).text();assert.ok(!html.includes(secret));assert.ok(!html.includes('local-handoff'));assert.ok(html.includes('Share your photos &amp; videos'));
 assert.ok(!html.includes('<select'));
 const library=await(await handler.fetch(req('/library'),env)).text();assert.ok(library.includes('Search media'));assert.ok(!library.includes(secret));
