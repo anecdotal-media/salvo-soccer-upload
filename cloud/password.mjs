@@ -3,7 +3,7 @@ import {handleAdmin} from './routes.mjs';
 import logo from '../dist/cloud/logo.mjs';
 const encode=value=>new TextEncoder().encode(value);
 const sessionName='__Host-salvo';
-const headers={'Cache-Control':'no-store','Referrer-Policy':'no-referrer','X-Frame-Options':'DENY',
+const headers={'Cache-Control':'no-store','Referrer-Policy':'same-origin','X-Frame-Options':'DENY',
  'Content-Security-Policy':"default-src 'none'; img-src data:; style-src 'unsafe-inline'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'",
  'X-Content-Type-Options':'nosniff','X-Robots-Tag':'noindex, nofollow'};
 function login(message='',status=200,album=false) {

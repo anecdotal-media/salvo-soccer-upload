@@ -15,16 +15,24 @@ function page(body){return `<!doctype html><html lang="en"><meta name="viewport"
 <style>*{box-sizing:border-box}body{margin:0;font:16px/1.55 -apple-system,BlinkMacSystemFont,Arial;color:#173e59;background:#f1f4f5}header{background:#173e59;color:white;padding:15px 5%;display:flex;align-items:center;gap:14px;font-weight:bold;letter-spacing:.6px}img{width:42px;background:white;border-radius:5px;padding:4px}main{margin:6vh auto;width:min(92%,530px);background:white;border:1px solid #cfdae1;border-radius:14px;padding:32px}input,button{display:block;width:100%;padding:14px;font:inherit;border:1px solid #98afbf;border-radius:7px;margin:8px 0 18px}button{background:#b94a13;color:white;border:0;font-weight:bold;cursor:pointer}label{font-weight:650}a{color:#174563}small{color:#546c7c}h1{font-size:26px;margin-top:0}strong{color:#982b18}</style>
 <header><img src="/favicon.png" alt="">SALVO SOCCER</header><main>${body}</main></html>`}
 const server=http.createServer(async(req,res)=>{
- res.setHeader('Cache-Control','no-store');res.setHeader('Referrer-Policy','no-referrer');res.setHeader('X-Frame-Options','DENY');res.setHeader('Content-Type','text/html; charset=utf-8');
+ res.setHeader('Cache-Control','no-store');res.setHeader('Referrer-Policy','same-origin');res.setHeader('X-Frame-Options','DENY');res.setHeader('Content-Type','text/html; charset=utf-8');
  res.setHeader('Content-Security-Policy',"default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'");
  if(req.headers.host!==host){res.writeHead(403);return res.end()}
  if(req.url==='/favicon.png'){res.setHeader('Content-Type','image/png');return res.end(await readFile('web/favicon.png'))}
  if(done)return res.end(page('Setup complete. You can close this page.'));
  if(req.method==='GET'&&req.url==='/')return res.end(page('<h1>Connect ImageKit to Cloudflare</h1>'+form));
- if(req.url!=='/finish'||req.method!=='POST'||req.headers.origin!==origin||busy){res.writeHead(403);return res.end()}
+ function retry(message,status=403){
+  res.statusCode=status;
+  res.end(page('<h1>Connect ImageKit to Cloudflare</h1><strong>'+message+'</strong><p><a href="/">Open a fresh setup form</a></p>'));
+ }
+ if(req.url!=='/finish'||req.method!=='POST'||req.headers.origin!==origin||
+   !req.headers['content-type']?.startsWith('application/x-www-form-urlencoded')){
+  return retry('This form is out of date or was opened from another site. Your key was not checked.');
+ }
+ if(busy)return retry('Setup is already in progress. Wait for the first window to finish.',409);
  let body='';for await(const chunk of req){body+=chunk;if(body.length>2048){res.writeHead(413);return res.end()}}
  const data=new URLSearchParams(body);
- if(data.get('nonce')!==nonce||busy||done){res.writeHead(403);return res.end()}
+ if(data.get('nonce')!==nonce||busy||done)return retry('This setup form has expired. Please reopen it and try again.');
  busy=true;
  try{
   const key=data.get('key')?.trim();
@@ -41,7 +49,20 @@ const server=http.createServer(async(req,res)=>{
   console.log('ImageKit configured for both Workers.');
   res.end(page(`<h1>Save your administrator password</h1><p>Save this password in your password manager for <b>${email}</b>. It appears only once.</p><label for="pass">Salvo administrator password</label><input id="pass" readonly value="${issued}"><p><a href="https://salvo-admin.salvo-soccer-upload.workers.dev/library.html" target="_blank" rel="noreferrer">Open guest invitations ↗</a></p><small>You can close this tab after saving the password.</small>`));
   server.close();
+  previous?.close();
  }catch{res.end(page('<strong>Setup could not finish. Please retry or tell me you saw this message.</strong>'+form))}
  finally{busy=false}
 });
-server.listen(4347,'127.0.0.1',()=>console.log('Setup ready at '+origin));
+// Retire the earlier preview address without ever forwarding a form body.
+const previous=process.env.SALVO_REDIRECT_PREVIEW==='1'?http.createServer((req,res)=>{
+ res.setHeader('Cache-Control','no-store');
+ res.setHeader('Referrer-Policy','no-referrer');
+ if(req.headers.host!=='127.0.0.1:4327'){res.writeHead(403);return res.end()}
+ req.resume();
+ res.writeHead(303,{Location:origin+'/'});
+ res.end();
+}):null;
+server.listen(4347,'127.0.0.1',()=>{
+ console.log('Setup ready at '+origin);
+ previous?.listen(4327,'127.0.0.1');
+});

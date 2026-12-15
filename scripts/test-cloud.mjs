@@ -101,7 +101,10 @@ const login=(email=adminEmail,pass=generated,origin=owner,extra={})=>{
  'Content-Length':String(body.length),'Content-Type':'application/x-www-form-urlencoded'},body}),{...bindings,...extra});
 };
 assert.equal((await access('/api/library')).status,401);
-assert.match(await (await access('/library.html')).text(),/Administrator sign-in/);
+const loginPage=await access('/library.html');
+assert.equal(loginPage.headers.get('Referrer-Policy'),'same-origin','Browser form posts must retain the local Origin');
+assert.match(await loginPage.text(),/Administrator sign-in/);
+assert.equal((await login(adminEmail,generated,'null')).status,403);
 assert.equal((await login('stranger@example.com')).status,401);
 assert.equal((await login(adminEmail,'wrong')).status,401);
 assert.equal((await login(adminEmail,generated,site)).status,403);
