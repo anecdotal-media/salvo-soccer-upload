@@ -36,6 +36,12 @@ The guest Worker checks up to 20 files in one authorization request. Event, date
 
 The Salvo admin Worker owns the Submission Durable Object binding. Deploy admin before guest. A storage alarm removes each record after 90 days from authorization, including records for abandoned transfers. The club should agree on retention before rollout. Removing a media file does not remove the submission immediately. Expiry does not remove media or tags. The public page contains no invitation secrets.
 
+## Uploader search
+
+In All assets, administrators can type a contributor’s name to filter as they type. Guest submissions use the name on the upload form. New direct Salvo dashboard uploads use the part of the signed-in email before the @ sign. Only an opaque batch identifier goes to ImageKit for attribution. The administrator search receives the name only, while the full submission stays behind the administrator’s file details view. Guest and dashboard attribution expires after 90 days.
+
+Files without a Salvo submission record, including earlier direct uploads and uploads made through the native ImageKit interface, have no uploader name to match. Other library fields remain searchable. If a record lookup fails, the administrator sees a warning and can refresh.
+
 ## Shared favorites
 
 1. In the [Salvo dashboard](https://salvo-admin.salvo-soccer-upload.workers.dev/library.html), select the star on a Salvo photo or video in the grid or preview. The file stays in its original folder.

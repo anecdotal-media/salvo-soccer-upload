@@ -25,14 +25,25 @@ async function signUpload(fields,env){
    const encoded=btoa(String.fromCharCode(...signature)).replace(/=/g,'').replace(/\+/g,'-').replace(/\//g,'_');
    return json({fields,token:header+'.'+payload+'.'+encoded});
 }
-async function authorizeAlbumFile({folder,fileName,size},env){
+async function authorizeAlbumFile({folder,fileName,size},env,account){
  if(!validLinkFolder(folder))throw new Error('Choose a Salvo album.');
  if(typeof fileName!=='string'||fileName.length>240||!fileName.trim()||/[\\/\x00-\x1f]/.test(fileName))
    throw new Error('Choose a file with a valid name.');
  const limit=/\.(mp4|mov|webm|m4v|avi)$/i.test(fileName)?100000000:25000000;
  if(!Number.isSafeInteger(size)||size<1||size>limit)throw new Error('Choose a nonempty file up to '+limit/1000000+' MB.');
  if(!(await listAlbums(env)).includes(folder))throw new Error('This folder is unavailable. Reopen the album or use + New in ImageKit.');
- return signUpload({folder,fileName:fileName.replace(/[^\p{L}\p{N}._ -]/gu,'_'),useUniqueFileName:'true',
+ // Direct dashboard uploads have a verified login but no parent form.
+ // Keep the account in private storage and sign only an opaque reference.
+ const attribution={};
+ if(account&&env.SUBMISSIONS){
+   const batch='batch-'+crypto.randomUUID().replaceAll('-','');
+   const record={source:'dashboard',name:account.split('@')[0],email:account,
+     submittedAt:new Date().toISOString(),folder,people:{}};
+   const result=await submissionStore(env,batch).fetch('https://submission/',{method:'POST',body:JSON.stringify(record)});
+   if(!result.ok)throw Error('Could not save upload details.');
+   attribution.tags=batch;
+ }
+ return signUpload({...attribution,folder,fileName:fileName.replace(/[^\p{L}\p{N}._ -]/gu,'_'),useUniqueFileName:'true',
    overwriteFile:'false',checks:'"file.size" <= '+limit},env);
 }
 export default {
@@ -85,7 +96,7 @@ export default {
     return json({token,expire,signature,publicKey:env.IMAGEKIT_PUBLIC_KEY});
    }
    if(path==='/api/album-upload'&&request.method==='POST'){
-    try{return await authorizeAlbumFile(await bodyOf(request),env)}catch(error){return json({error:error.message},400)}
+    try{return await authorizeAlbumFile(await bodyOf(request),env,context?.account)}catch(error){return json({error:error.message},400)}
    }
    if(path==='/api/albums'&&request.method==='GET'){
     try{return json(await listAlbums(env))}catch(error){return json({error:error.message},502)}
@@ -103,7 +114,17 @@ export default {
    }
    if(path==='/api/library'&&request.method==='GET'){
     const offset=Number(url.searchParams.get('offset')||0);if(!Number.isInteger(offset)||offset<0||offset>100000)return json({error:'Invalid library offset.'},400);
-    try{const query=new URLSearchParams({searchQuery:'tags EXISTS OR tags NOT EXISTS',type:'file',sort:'DESC_CREATED',limit:'100',skip:String(offset)});const data=await imagekit(env,'/v1/files?'+query);if(!Array.isArray(data))throw new Error('ImageKit returned an unexpected library response.');return json({assets:data.filter(a=>a.fileId&&!a.tags?.includes(linkTag)&&(!staff||staffAsset(a))).map(staff?staffShape:shape),nextOffset:data.length===100?offset+100:null});}catch(error){return json({error:error.message},502)}
+    try{
+      // Bound the number of private lookups even with one upload per batch.
+      const includeUploaders=!staff&&!!env.SUBMISSIONS;
+      const limit=includeUploaders?40:100;
+      const query=new URLSearchParams({searchQuery:'tags EXISTS OR tags NOT EXISTS',type:'file',sort:'DESC_CREATED',limit:String(limit),skip:String(offset)});
+      const data=await imagekit(env,'/v1/files?'+query);
+      if(!Array.isArray(data))throw new Error('ImageKit returned an unexpected library response.');
+      const assets=data.filter(a=>a.fileId&&!a.tags?.includes(linkTag)&&(!staff||staffAsset(a))).map(staff?staffShape:shape);
+      const incomplete=includeUploaders&&await attachUploaders(assets,env);
+      return json({assets,nextOffset:data.length===limit?offset+limit:null,...(incomplete?{uploaderSearchIncomplete:true}:{})});
+    }catch(error){return json({error:error.message},502)}
    }
    if(path==='/api/asset'&&request.method==='GET'){
     const id=url.searchParams.get('id')||'';if(!idPattern.test(id))return json({error:'Invalid asset ID.'},400);

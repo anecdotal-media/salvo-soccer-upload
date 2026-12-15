@@ -64,6 +64,10 @@ function albumChosen(button,uploaded=false){
 function initDashboard(){
   if(albumsUI)return;
   $('#folders-signin').hidden=true;
+  if(administrator){
+    $('#search').placeholder='Search by uploader, filename, tag or description…';
+    $('#search').setAttribute('aria-label','Search media by uploader, filename, tag or description');
+  }
   $('#role-label').textContent=administrator?'Media library · Administrator':'Media library · Staff';
   $('#staff-access').hidden=$('#manage-upload-links').hidden=$('#copy-link').hidden=!administrator;
   $('#scope-field').hidden=!administrator;
@@ -281,7 +285,7 @@ function findAssets(list,state,now=Date.now()){
     if(state.folder&&asset.filePath?.slice(0,asset.filePath.lastIndexOf('/'))!==state.folder)return false;
     if(state.view==='photos'&&typeOf(asset)!=='image'||state.view==='videos'&&typeOf(asset)!=='video')return false;
     if(state.tag&&![...(asset.tags||[]),...(asset.AITags||[]).map(t=>t.name)].includes(state.tag))return false;
-    const corpus=[asset.name,asset.description,asset.filePath,...(asset.tags||[]),...(asset.AITags||[]).map(t=>t.name),...Object.values(asset.customMetadata||{}).map(v=>JSON.stringify(v))].join(' ').toLocaleLowerCase();
+    const corpus=[asset.name,asset.uploaderName,asset.description,asset.filePath,...(asset.tags||[]),...(asset.AITags||[]).map(t=>t.name),...Object.values(asset.customMetadata||{}).map(v=>JSON.stringify(v))].join(' ').toLocaleLowerCase();
     if(!terms.every(term=>corpus.includes(term)))return false;
     if(state.scope==='salvo'&&!asset.filePath?.startsWith('/salvo-soccer/'))return false;
     if(state.program&&programOf(asset)!==state.program)return false;
@@ -289,7 +293,7 @@ function findAssets(list,state,now=Date.now()){
     const days=state.view==='recent'?Math.min(Number(state.days)||7,7):Number(state.days);
     if(days&&(!asset.createdAt||Date.parse(asset.createdAt)<now-days*86400000))return false;
     if(state.view==='favorites'&&!asset.tags?.includes('salvo-favorite'))return false;
-    const meaningful=(asset.tags||[]).filter(t=>!['salvo-soccer','salvo-favorite','upload-test','Hosted API test','parent-upload',...Object.keys(PROGRAMS)].includes(t));
+    const meaningful=(asset.tags||[]).filter(t=>!systemTag(t)&&!Object.hasOwn(PROGRAMS,t));
     if(state.view==='untagged'&&(meaningful.length||(asset.AITags||[]).length))return false;
     return true;
   }).sort((a,b)=>state.sort==='name'?a.name.localeCompare(b.name):state.sort==='oldest'?Date.parse(a.createdAt||0)-Date.parse(b.createdAt||0):Date.parse(b.createdAt||0)-Date.parse(a.createdAt||0));
@@ -338,7 +342,9 @@ async function changeFavorite(id,favorite){
   finally{starWrites.delete(id);render()}
 }
 function render(){
-  const filtered=findAssets(assets,filterState());const grid=$('#assets');grid.replaceChildren();
+  const filters=filterState(),filtered=findAssets(assets,filters);
+  const terms=filters.q.trim().toLocaleLowerCase().split(/\s+/).filter(Boolean);
+  const grid=$('#assets');grid.replaceChildren();
   $('#all-count').textContent=signedIn?String(assets.length):'—';
   $('#result-count').textContent=loading?'Loading library across all folders…':signedIn?filtered.length+' of '+assets.length+' assets'+(selected.size?' · '+selected.size+' selected':''):'Owner tools require ChatGPT sign-in.';
   $('#empty').hidden=filtered.length>0||loading;
@@ -359,6 +365,9 @@ function render(){
     thumb.addEventListener('click',()=>openAsset(asset));card.append(thumb);
     const body=node('div','asset-body'),name=node('button','asset-name',asset.name);name.addEventListener('click',()=>openAsset(asset));body.append(name,node('p','asset-meta',sizeText(asset.size)+(asset.width?' · '+asset.width+' × '+asset.height:'')));
     const footer=node('div','asset-footer');footer.append(node('span',null,albumsUI?.buttons.has(asset.filePath?.slice(0,asset.filePath.lastIndexOf('/')))?albumsUI.title(asset.filePath.slice(0,asset.filePath.lastIndexOf('/'))):PROGRAMS[programOf(asset)]||'ImageKit library'),node('time',null,dateText(asset.createdAt)));body.append(footer);
+    if(administrator&&asset.uploaderName&&terms.some(t=>asset.uploaderName.toLocaleLowerCase().includes(t))){
+      body.append(node('p','asset-meta uploader-match','Uploaded by '+asset.uploaderName));
+    }
     const tags=node('div','asset-tags');
     for(const tag of (asset.tags||[]).filter(t=>!systemTag(t)).slice(0,2)){
       const chip=node('button','tag',PROGRAMS[tag]||tag);chip.title='Filter by '+tag;
@@ -370,7 +379,7 @@ function render(){
 function renderSelection(){$('#bulk').hidden=!selected.size;$('#selected-count').textContent=selected.size+' selected';if(!loading&&signedIn)$('#result-count').textContent=findAssets(assets,filterState()).length+' of '+assets.length+' assets'+(selected.size?' · '+selected.size+' selected':'')}
 async function loadLibrary(){
   if(loading)return;loading=true;$('#refresh').disabled=true;error('');render();
-  try{let collected=[],offset=0;do{const response=await api('/api/library?offset='+offset);const data=await response.json();if(!response.ok)throw new Error(data.error||'Could not load the library.');if(!Array.isArray(data.assets))throw new Error('The library returned an unexpected response.');collected.push(...data.assets);offset=data.nextOffset;}while(offset!==null);assets=collected;selected=new Set([...selected].filter(id=>assets.some(a=>a.fileId===id)));signedIn=true;$('#session').textContent='● Owner signed in';
+  try{let collected=[],offset=0,incomplete=false;do{const response=await api('/api/library?offset='+offset);const data=await response.json();if(!response.ok)throw new Error(data.error||'Could not load the library.');if(!Array.isArray(data.assets))throw new Error('The library returned an unexpected response.');if(data.uploaderSearchIncomplete)incomplete=true;collected.push(...data.assets);offset=data.nextOffset;}while(offset!==null);assets=collected;selected=new Set([...selected].filter(id=>assets.some(a=>a.fileId===id)));signedIn=true;$('#session').textContent='● Owner signed in';
     initDashboard();updateTagFilter();$('#refresh').hidden=false;
     $('#empty').replaceChildren();
     const jobs=[albumsUI.refreshAlbums()];
@@ -378,6 +387,7 @@ async function loadLibrary(){
     await Promise.all(jobs);
     renderFolders();
     if(firstOpen){firstOpen=false;navigateToHash(startTarget)}
+    if(incomplete)error('Some uploader names could not be loaded. Refresh to retry.');
   }
   catch(err){error(err.message);if(!signedIn)$('#empty').hidden=false;}
   finally{loading=false;$('#refresh').disabled=false;render()}
@@ -415,8 +425,8 @@ function showSubmission(asset){
   facts.replaceChildren();
   if(asset.submissionStatus)facts.append(node('dd',null,asset.submissionStatus));
   if(!s)return;
-  for(const [label,value] of [['Uploaded by',s.name],['Email',s.email],['Shared',dateText(s.submittedAt)],
-    ['Permission',s.permission?'Confirmed by uploader':'Unconfirmed'],['Event',s.event],['Game date',s.date],
+  for(const [label,value] of [['Uploaded by',s.name],['Source',s.source==='dashboard'?'Staff dashboard':null],['Email',s.email],['Shared',dateText(s.submittedAt)],
+    ['Permission',s.source==='dashboard'?null:s.permission?'Confirmed by uploader':'Unconfirmed'],['Event',s.event],['Game date',s.date],
     ['Team',s.team],['Opponent',s.opponent],['Location',s.location],['Photo credit',s.credit],
     ['Caption',s.caption],['In this file',s.people]]){
     if(value)facts.append(node('dt',null,label),node('dd',null,value));

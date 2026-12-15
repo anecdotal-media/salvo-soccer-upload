@@ -23,7 +23,7 @@ globalThis.fetch=async()=>Response.json({...asset,fileType:'non-image'});assert.
 globalThis.fetch=originalFetch;
 const source=await readFile(new URL('../web/library.js',import.meta.url),'utf8');
 const filter=source.slice(source.indexOf('function findAssets('),source.indexOf('\nfunction render(){'));
-const context={programOf:a=>a.tags?.find(t=>t==='academy')||'',typeOf:a=>a.fileType==='image'?'image':'other',Date,PROGRAMS:{academy:'Academy'}};
+const context={systemTag:t=>/^(salvo-|batch-|item-|parent-upload$|upload-test$)/i.test(t),programOf:a=>a.tags?.find(t=>t==='academy')||'',typeOf:a=>a.fileType==='image'?'image':'other',Date,PROGRAMS:{academy:'Academy'}};
 vm.runInNewContext(filter,context);
 const state={q:'soccer',scope:'all',program:'',type:'',days:'',view:'all',sort:'newest'};
 assert.equal(context.findAssets([asset],state).length,1,'Search AI labels even when name has no match');
@@ -84,3 +84,13 @@ assert.equal(tagsContext.insertTag('Cup, sn',suggest('Cup, sn'),'Snow').value,'C
 assert.equal(tagsContext.insertTag('sn, Cup',suggest('sn, Cup',2),'Snow').value,'Snow, Cup');
 assert.deepEqual([...tagsContext.manualTags('Cup, New phrase, cup, ')],['Cup','New phrase']);
 console.log('Passed: manual tag suggestions, protected tag exclusion, multi-tag edits and duplicate prevention.');
+
+const byRyan={...asset,uploaderName:'Ryan Example'};
+const byAva={...asset,uploaderName:'Ava Jones'};
+for(const q of ['Ry','RYAN','ryan exa','ryan soccer']){
+ assert.deepEqual(context.findAssets([byRyan,byAva,asset],{...state,q}),[byRyan]);
+}
+assert.equal(context.findAssets([byRyan],{...state,q:'Ryan',folder:'/salvo-soccer/another'}).length,0);
+assert.equal(context.findAssets([byRyan],{...state,q:'Ryan',view:'favorites'}).length,0);
+assert.equal(context.findAssets([{...asset,tags:['batch-'+'e'.repeat(32)],AITags:[]}],{...state,q:'',view:'untagged'}).length,1);
+console.log('Passed: live partial uploader search, multiple terms, existing search fields and scoped views.');

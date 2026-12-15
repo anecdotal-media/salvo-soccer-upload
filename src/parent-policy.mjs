@@ -81,3 +81,31 @@ async function withSubmission(asset,env){
     return {...asset,submission:{...record,people:record.people[ref]||''}};
   }catch{return {...asset,submissionStatus:'Could not load private details. Reopen this file to retry.'}}
 }
+
+// Resolve each private batch once per page. Only the administrator's in-memory
+// library gets a searchable name, never the contact or per-file fields.
+async function attachUploaders(files,env){
+  const groups=new Map();
+  for(const file of files){
+    const batch=file.tags?.find(t=>batchPattern.test(t));
+    if(!batch)continue;
+    if(!groups.has(batch))groups.set(batch,[]);
+    groups.get(batch).push(file);
+  }
+  let incomplete=false;
+  const batches=[...groups];
+  for(let i=0;i<batches.length;i+=5){
+    await Promise.all(batches.slice(i,i+5).map(async ([batch,items])=>{
+      try{
+        const r=await submissionStore(env,batch).fetch('https://submission/',{signal:AbortSignal.timeout(4000)});
+        if(!r.ok)throw Error('Unavailable submission');
+        const record=await r.json();
+        if(!record)return;
+        if(Date.parse(record.submittedAt)+90*86400000<=Date.now())return;
+        if(typeof record.name!=='string'||!record.name.trim())return;
+        for(const item of items)item.uploaderName=record.name.trim();
+      }catch{incomplete=true}
+    }));
+  }
+  return incomplete;
+}

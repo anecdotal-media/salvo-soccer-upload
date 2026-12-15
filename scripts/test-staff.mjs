@@ -1,3 +1,4 @@
+import {mockSubmissions} from './mock-submissions.mjs';
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import app,{StaffDirectory} from '../cloud/password.mjs';
@@ -48,7 +49,35 @@ globalThis.fetch=async(url,options)=>{
  if(options.method==='PATCH')return Response.json({...f,...JSON.parse(options.body)});
  return Response.json(f);
 };
+const submissions=mockSubmissions();
+const batch=files[0].tags[2];
+let reads=0;
+env.SUBMISSIONS={idFromName:key=>key,get(key){reads++;return submissions.get(key)}};
+const record={name:'Ryan Example',email:'personal@example.test',caption:'Private note',people:{'item-1':'Private person'},submittedAt:new Date().toISOString()};
+await submissions.get(batch).fetch('https://submission/',{method:'POST',body:JSON.stringify(record)});
 const items=await (await call('/api/library',member)).json();
+assert.equal(reads,0);
+assert.doesNotMatch(JSON.stringify(items),/Ryan Example|personal@example|uploaderName/);
+const list=async()=> (await call('/api/library',admin)).json();
+const indexed=await list();
+assert.equal(reads,1,'One lookup for all files from the same batch');
+assert.equal(indexed.assets[0].uploaderName,'Ryan Example');
+assert.equal(indexed.assets[1].uploaderName,'Ryan Example');
+assert.doesNotMatch(JSON.stringify(indexed),/personal@example|Private note|Private person/);
+const missing='batch-'+'b'.repeat(32);
+files.push({...files[0],tags:[missing]});
+assert.equal((await list()).assets.at(-1).uploaderName,undefined);
+await submissions.get(missing).fetch('https://submission/',{method:'POST',body:JSON.stringify({...record,submittedAt:'2020-01-01'})});
+assert.equal((await list()).assets.at(-1).uploaderName,undefined);
+const get=env.SUBMISSIONS.get;
+env.SUBMISSIONS.get=key=>{if(key===missing)throw Error('offline');return get(key)};
+const degraded=await list();
+assert.equal(degraded.uploaderSearchIncomplete,true);
+assert.equal(degraded.assets[0].uploaderName,'Ryan Example');
+assert.equal(degraded.assets.length,files.length);
+env.SUBMISSIONS.get=get;files.pop();
+console.log('Passed: administrator-only uploader names, batch reuse, expired and unavailable records, no contact details in search.');
+
 assert.equal(items.assets.length,2);
 for(const f of items.assets)assert.equal(f.customMetadata,undefined);
 for(const file of files.slice(2)){
@@ -59,6 +88,19 @@ const item=await(await call('/api/asset?id='+files[0].fileId,member)).json();
 assert.ok(!('customMetadata' in item || 'submission' in item));
 const updated=await(await call('/api/asset/update',member,{id:files[0].fileId,tags:['cup','salvo-favorite','salvo-upload-link-record'],description:''})).json();
 assert.deepEqual(updated.tags,['cup','parent-upload','batch-'+'a'.repeat(32)]);
+const folder='/salvo-soccer/branding';
+const api=globalThis.fetch;
+globalThis.fetch=async(url,options)=>new URL(url).searchParams.get('searchQuery')?.includes('type = "folder"')
+ ?Response.json([{type:'folder',folderPath:folder}]):api(url,options);
+for(const [loginCookie,who] of [[admin,'admin'],[member,'staff']]){
+ const upload=await (await call('/api/album-upload',loginCookie,{folder,fileName:'crest.png',size:100,account:'spoofed@example.test'})).json();
+ assert.match(upload.fields.tags,/^batch-[a-f0-9]{32}$/);
+ assert.doesNotMatch(JSON.stringify(upload),/example.test|spoofed/);
+ files.push({...files[1],tags:[upload.fields.tags]});
+ assert.equal((await list()).assets.at(-1).uploaderName,who);
+ assert.equal((await (await call('/api/library',member)).json()).assets.at(-1).uploaderName,undefined);
+ files.pop();
+}
 globalThis.fetch=orig;
 assert.equal((await call('/api/staff',admin,{action:'revoke',email})).status,200);
 assert.equal((await call('/api/library',member)).status,401);

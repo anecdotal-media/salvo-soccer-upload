@@ -9,7 +9,7 @@ const adminPaths=new Set(['/','/library','/library.html','/imagekit','/api/confi
   '/api/staff','/api/library','/api/favorite','/api/asset','/api/asset/update','/api/asset/ai-tags']);
 const staffPaths=new Set(['/','/library','/library.html','/api/config','/api/library','/api/asset','/api/asset/update',
   '/api/albums','/api/album-upload','/api/favorite']);
-export async function handleAdmin(request,env,role='admin') {
+export async function handleAdmin(request,env,role='admin',account='') {
   const url=new URL(request.url);
   if(!adminPaths.has(url.pathname) || url.searchParams.has('event'))return new Response('Not found',{status:404});
   if(role==='staff'&&!staffPaths.has(url.pathname))return Response.json({error:'Administrator access required.'},{status:403,headers:noStore});
@@ -17,7 +17,7 @@ export async function handleAdmin(request,env,role='admin') {
   if(request.method==='POST' && (request.headers.get('origin')!==url.origin ||
      request.headers.get('X-Salvo-Request')!=='upload' || !request.headers.get('Content-Type')?.startsWith('application/json')))
     return new Response('Invalid request',{status:403});
-  const response=url.pathname==='/api/staff'?await manageStaff(request,env):url.pathname==='/api/favorite'?await favoriteRequest(request,env,role==='staff'):await app.fetch(request,env,{verifiedAdmin:true,staff:role==='staff'});
+  const response=url.pathname==='/api/staff'?await manageStaff(request,env):url.pathname==='/api/favorite'?await favoriteRequest(request,env,role==='staff'):await app.fetch(request,env,{verifiedAdmin:true,staff:role==='staff',account});
   const result=new Response(response.body,response);
   for(const [name,value] of Object.entries(noStore))result.headers.set(name,value);
   result.headers.set('X-Frame-Options','DENY');

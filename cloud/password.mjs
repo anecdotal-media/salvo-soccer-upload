@@ -71,7 +71,7 @@ export default {async fetch(request,env){
    const admin=(!role||role==='admin')&&sub===env.ADMIN_EMAIL.toLowerCase();
    if(admin||role==='staff'&&await activeStaff(env,sub,version)){
      if(pathname==='/login')return redirect('/library.html',token);
-     return handleAdmin(request,env,admin?'admin':'staff');
+     return handleAdmin(request,env,admin?'admin':'staff',sub);
    }
   }
  }
