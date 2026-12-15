@@ -27,6 +27,7 @@ const albums=normalize(without(native,'staff').replace('/* ALBUM_SCRIPT */',()=>
 const client=await read('web/library.js'),css=await read('web/library.css');
 const library=normalize((await read('web/library.html'))
   .replaceAll(base+'imagekit.html','/imagekit').replace('Upload in ImageKit ↗','Albums & uploads')
+  .replace('<span>Owner tools</span>','<span>Media library · Administrator</span>').replace('<title>Owner Tools','<title>Media library')
   .replace('>Event upload links</button>','>Event upload links</button><a class="session" href="/cdn-cgi/access/logout">Sign out</a>')
   .replace('/* LIBRARY_STYLES */',()=>css+'\n.header-actions{flex-wrap:wrap}.header-actions a.session{text-decoration:none}.header-actions #session{display:none}')
   .replace('// LIBRARY_SCRIPT',()=>client));
@@ -42,7 +43,7 @@ const result=template.replace('__UPLOAD_LINKS__',()=>links).replace('__PARENT_PO
 if(/chatgpt|oai-authenticated|__BRIDGE_PAGE__|\/github-pages-bridge|__LOGO__|api\/upload-auth/i.test(result))
   throw new Error('Invalid cloud bundle');
 await mkdir(resolve(root,'dist/cloud'),{recursive:true});
-await writeFile(resolve(root,'dist/cloud/app.mjs'),result);
+await writeFile(resolve(root,'dist/cloud/app.mjs'),result+'\nexport {imagekit};');
 await writeFile(resolve(root,'dist/cloud/logo.mjs'),'export default '+JSON.stringify(logo));
 
 export async function buildPages({guest,admin,output='dist/pages',local=false}){
@@ -51,7 +52,7 @@ export async function buildPages({guest,admin,output='dist/pages',local=false}){
   const dir=resolve(root,output);
   await mkdir(dir,{recursive:true});
   const staff=await read('web/staff-albums.js');
-  const widget=without(native,'owner').replace('/* ALBUM_SCRIPT */',()=>tree+'\n'+staff)
+  const widget=without(native,'owner').replace('https://salvo-admin.salvo-soccer-upload.workers.dev/library.html',admin+'/library.html').replace('/* ALBUM_SCRIPT */',()=>tree+'\n'+staff)
      .replace('__LOGO__',()=>logo).replace('href="./library.html" title="Manage guest upload invitations with owner sign-in">Owner tools','href="'+admin+'/library.html" title="Administrator sign-in required">Guest invitations');
   const upload=source.replaceAll(oldGateway,guest).replace('<head>','<head><meta name="referrer" content="no-referrer"><meta name="robots" content="noindex">');
   const redirect='<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Guest invitations · Salvo Soccer</title><meta name="referrer" content="no-referrer"><link rel="icon" href="./favicon.png"><meta http-equiv="refresh" content="0;url='+admin+'/library.html"></head><body><a href="'+admin+'/library.html">Manage guest invitations</a></body></html>';

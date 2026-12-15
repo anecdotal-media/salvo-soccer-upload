@@ -145,6 +145,13 @@
     #staff-url{min-width:0;padding:9px;border:1px solid #bacbd6;border-radius:6px}
     @media(max-width:650px){#album-bar .destination{width:auto}#album-bar .staff-help{order:3;width:100%}}
 /* /staff */
+    #favorite-bar{background:white;display:flex;gap:16px;align-items:center;justify-content:space-between;padding:13px 20px;border-bottom:1px solid #dbe3ea;font-size:13px}
+    #favorite-bar small{display:block;color:#4c6574;font-size:12px;margin-top:3px}
+    #copy-star{background:#173e59;border:0;border-radius:6px;color:white;padding:10px 14px;white-space:nowrap}
+    .star-admin{white-space:nowrap;font-weight:600}
+    @media(max-width:850px){#favorite-bar{gap:8px;flex-wrap:wrap;padding:9px 12px}#favorite-bar small{display:none}}
+    nav [data-view=favorites] svg{color:#b94a13}
+    nav [data-view=favorites][aria-current] svg{fill:currentColor}
   </style>
 </head>
 <body>
@@ -171,6 +178,10 @@
       <button data-view="videos">
         <svg aria-hidden="true" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m10 9 5 3-5 3z"/></svg>
         Videos
+      </button>
+      <button data-view="favorites">
+        <svg aria-hidden="true" viewBox="0 0 24 24"><path d="m12 2 3.1 6.5 7.1 1-5.1 5 .9 7-6-3.3-6.2 3.3 1.1-7-5.1-5 7.1-1z"/></svg>
+        Shared favorites
       </button>
       <details id="albums" open>
         <summary><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 7V5a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v2"/><rect x="2" y="7" width="20" height="14" rx="2"/><path d="m2 18 5-5 4 4 5-6 6 6"/></svg>Albums</summary>
@@ -200,6 +211,12 @@
       <p class="help">Create folders in ImageKit with <b>+ New → New Folder</b>.</p>
     </nav>
     <div class="library-pane">
+      <section id="favorite-bar" hidden>
+        <div><b>Shared favorites</b> · Right-click a Salvo photo or video in its folder and choose <b>Tags</b>. Add or remove <b>salvo-favorite</b> and save.
+        <small>Files stay in their folders. We check for new photo favorites every five minutes. Videos skip AI tagging.</small></div>
+        <button id="copy-star" type="button">Copy tag</button>
+        <a class="star-admin" href="https://salvo-admin.salvo-soccer-upload.workers.dev/library.html" title="Open the administrator grid to star media">Admin grid ↗</a>
+      </section>
       <section id="album-bar" aria-label="Selected sidebar album" hidden>
         <div class="destination"><span id="active-path"></span><h1 id="active-name"></h1></div>
 <!-- owner -->
@@ -262,6 +279,7 @@
   <script>/* ALBUM_SCRIPT */</script>
   <script>
     // ImageKit forwards the host address to its login page.
+    const shared=location.hash==='#favorites';
     const requestedFolder=new URLSearchParams(location.hash.slice(1)).get('folder');
     if(location.search || location.hash)history.replaceState(null,'',location.pathname);
     window.addEventListener('DOMContentLoaded',()=>{
@@ -273,7 +291,7 @@
       compact.addEventListener('change',()=>{albums.open=!compact.matches});
       const images='format IN ["jpg","webp","png","gif","svg","avif","ico"]';
       const videos='(format IN ["mp4","mov","webm","ts","m3u8"] OR videoDuration > 0)';
-      const filters={all:'(height > 0 OR '+images+' OR '+videos+')',photos:'('+images+' OR (height > 0 AND videoDuration = 0))',videos};
+      const filters={all:'(height > 0 OR '+images+' OR '+videos+')',photos:'('+images+' OR (height > 0 AND videoDuration = 0))',videos,favorites:'tags IN ["salvo-favorite"]'};
       function settings(button){
         const initialView=button.dataset.folder?{folderPath:button.dataset.folder}:{
           searchQuery:'type = "file" AND '+filters[button.dataset.view]+' AND tags NOT IN ["salvo-upload-link-record"]'
@@ -304,6 +322,7 @@
           for(const item of views.querySelectorAll('button'))item.removeAttribute('aria-current');
           button.setAttribute('aria-current','page');
           selectAlbum(button);
+          document.querySelector('#favorite-bar').hidden=button.dataset.view!=='favorites';
           const panel=document.querySelector('main');
           panel.scrollLeft=0;
           if(compact.matches)albums.open=false;
@@ -313,7 +332,13 @@
         const button=e.target.closest('button[data-folder],button[data-view]');
         if(button)show(button);
       });
-      show(selectAlbum.initial?.(requestedFolder)||views.querySelector('[data-view="all"]'));
+      const copyStar=document.querySelector('#copy-star');
+      copyStar.onclick=async()=>{
+        try{await navigator.clipboard.writeText('salvo-favorite');copyStar.textContent='Copied'}
+        catch{copyStar.textContent='salvo-favorite'}
+        setTimeout(()=>copyStar.textContent='Copy tag',2500);
+      };
+      show(shared?views.querySelector('[data-view="favorites"]'):selectAlbum.initial?.(requestedFolder)||views.querySelector('[data-view="all"]'));
     });
   </script>
 </body>

@@ -36,3 +36,9 @@
 #submission summary{cursor:pointer;font-weight:bold;color:#174c6c}
 #submission dd{overflow-wrap:anywhere}
 #general-link{margin:6px 0 14px}
+.favorite{width:36px;height:36px;line-height:34px;font-size:25px;border-radius:50%;box-shadow:0 1px 5px #112e4850;z-index:1}
+.favorite:hover{background:#ffefd9;color:#9e3c09}
+.favorite[aria-pressed=true]{background:#b6440d;color:#fff}
+.favorite:disabled{cursor:wait}
+.tag.scene,#scene-result:not(:empty){background:#e3f2ec;color:#16563c;font-size:12px;white-space:normal;overflow-wrap:anywhere;padding:5px 8px;border-radius:5px;line-height:1.4}
+#scene-result:empty{display:none}

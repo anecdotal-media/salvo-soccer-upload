@@ -112,7 +112,14 @@ export default {
     let update;
     if(path==='/api/asset/update'){
      if(!Array.isArray(body.tags)||body.tags.length>40||body.tags.some(t=>typeof t!=='string'||!t.trim()||t.length>100||t.includes(','))||typeof body.description!=='string'||body.description.length>2000)return json({error:'Use up to 40 comma-separated tags (100 characters each) and a description under 2,000 characters.'},400);
-     update={tags:[...new Set(body.tags.map(t=>t.trim()))],description:body.description.trim()};
+     try{
+       const current=await imagekit(env,'/v1/files/'+body.id+'/details');
+       const tags=new Set(body.tags.map(t=>t.trim()).filter(t=>t.toLowerCase()!=='salvo-favorite'));
+       if(current.tags?.includes('salvo-favorite'))tags.add('salvo-favorite');
+       // Preserve tags added by AI or staff since the editor opened.
+       if(Array.isArray(body.originalTags))for(const t of current.tags||[])if(!body.originalTags.includes(t))tags.add(t);
+       update={tags:[...tags],description:body.description.trim()};
+     }catch(error){return json({error:error.message},502)}
     }else{
      try{const asset=await imagekit(env,'/v1/files/'+body.id+'/details');if(asset.fileType!=='image')return json({error:'AI labeling is available for images only.'},400)}catch(error){return json({error:error.message},502)}
      update={extensions:[{name:'aws-auto-tagging',maxTags:12,minConfidence:80}]};

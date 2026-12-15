@@ -23,7 +23,7 @@ globalThis.fetch=async()=>Response.json({...asset,fileType:'non-image'});assert.
 globalThis.fetch=originalFetch;
 const source=await readFile(new URL('../web/library.js',import.meta.url),'utf8');
 const filter=source.slice(source.indexOf('function findAssets('),source.indexOf('\nfunction render(){'));
-const context={favorites:new Set([id]),programOf:a=>a.tags?.find(t=>t==='academy')||'',typeOf:a=>a.fileType==='image'?'image':'other',Date,PROGRAMS:{academy:'Academy'}};
+const context={programOf:a=>a.tags?.find(t=>t==='academy')||'',typeOf:a=>a.fileType==='image'?'image':'other',Date,PROGRAMS:{academy:'Academy'}};
 vm.runInNewContext(filter,context);
 const state={q:'soccer',scope:'all',program:'',type:'',days:'',view:'all',sort:'newest'};
 assert.equal(context.findAssets([asset],state).length,1,'Search AI labels even when name has no match');
@@ -31,6 +31,9 @@ assert.equal(context.findAssets([asset],{...state,q:'missing'}).length,0);
 assert.equal(context.findAssets([asset],{...state,program:'club'}).length,0);
 assert.equal(context.findAssets([asset],{...state,view:'untagged'}).length,0);
 assert.equal(context.findAssets([{...asset,AITags:[]}],{...state,q:'',view:'untagged'}).length,1,'Program tag is not descriptive content');
+const starredAsset={...asset,tags:['salvo-favorite','team huddle']};
+assert.deepEqual(context.findAssets([asset,starredAsset],{...state,q:'huddle',view:'favorites'}),[starredAsset]);
+assert.equal(context.findAssets([asset],{...state,q:'',view:'favorites'}).length,0);
 const old={...asset,fileId:'b'.repeat(24),createdAt:'2020-01-01T00:00:00Z'};
 assert.equal(context.findAssets([old,asset],{...state,q:''})[0].fileId,id,'Newest first across folders');
 assert.equal(context.findAssets([old,asset],{...state,q:'',days:'7'},Date.parse('2026-11-02T00:00:00Z')).length,1);

@@ -119,6 +119,7 @@ assert.match(await (await app.fetch(new Request(base+'/library'),{})).text(),/hr
 assert.equal(new Set(albumButtons.map(b=>b.dataset.folder||b.dataset.view)).size,albumButtons.length);
 for(const button of albumButtons.slice(1)){
   choose(button);
+  if(button.dataset.view==="favorites")assert.match(settings.mlSettings.initialView.searchQuery,/tags IN \["salvo-favorite"\]/);
   if(button.dataset.folder)assert.deepEqual(settings.mlSettings.initialView.folderPath,button.dataset.folder);
   else assert.match(settings.mlSettings.initialView.searchQuery,/salvo-upload-link-record/);
 }

@@ -1,10 +1,11 @@
+import {favoriteRequest} from './favorites.mjs';
 import app from '../dist/cloud/app.mjs';
 
 const pages='https://anecdotal-media.github.io';
 const noStore={'Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer'};
 const adminPaths=new Set(['/','/library','/library.html','/imagekit','/api/config','/api/albums',
   '/api/album-invitation','/api/album-upload','/api/upload-links','/api/upload-links/update',
-  '/api/library','/api/asset','/api/asset/update','/api/asset/ai-tags']);
+  '/api/library','/api/favorite','/api/asset','/api/asset/update','/api/asset/ai-tags']);
 export async function handleAdmin(request,env) {
   const url=new URL(request.url);
   if(!adminPaths.has(url.pathname) || url.searchParams.has('event'))return new Response('Not found',{status:404});
@@ -12,7 +13,7 @@ export async function handleAdmin(request,env) {
   if(request.method==='POST' && (request.headers.get('origin')!==url.origin ||
      request.headers.get('X-Salvo-Request')!=='upload' || !request.headers.get('Content-Type')?.startsWith('application/json')))
     return new Response('Invalid request',{status:403});
-  const response=await app.fetch(request,env,{verifiedAdmin:true});
+  const response=url.pathname==='/api/favorite'?await favoriteRequest(request,env):await app.fetch(request,env,{verifiedAdmin:true});
   const result=new Response(response.body,response);
   for(const [name,value] of Object.entries(noStore))result.headers.set(name,value);
   result.headers.set('X-Frame-Options','DENY');

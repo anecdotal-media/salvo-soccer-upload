@@ -1,5 +1,5 @@
 const $ = selector => document.querySelector(selector);
-const SYSTEM_TAGS = new Set(['salvo-soccer','upload-test','Hosted API test','parent-upload']);
+const SYSTEM_TAGS = new Set(['salvo-soccer','salvo-favorite','upload-test','Hosted API test','parent-upload']);
 const systemTag=t=>SYSTEM_TAGS.has(t)||/^(?:batch-[0-9a-f]{32}|item-\d+)$/.test(t);
 const generalFolder='/salvo-soccer/general-uploads';
 const PROGRAMS = {club:'Club / general',academy:'Salvo SC Academy',rosemount:'Rosemount','two-rivers':'Two Rivers',woodbury:'Woodbury'};
@@ -8,11 +8,11 @@ const storage = {
   read(key,fallback){try{return JSON.parse(localStorage.getItem('salvo-dam:'+key))??fallback}catch{return fallback}},
   write(key,value){try{localStorage.setItem('salvo-dam:'+key,JSON.stringify(value))}catch{toast('Browser storage is unavailable; this view cannot be saved.')}}
 };
-const storedFavorites=storage.read('favorites',[]),storedViews=storage.read('views',[]);
-let favorites=new Set(Array.isArray(storedFavorites)?storedFavorites:[]), savedViews=Array.isArray(storedViews)?storedViews.filter(v=>v&&typeof v.name==='string'&&v.filters):[];
+const storedViews=storage.read('views',[]);
+let savedViews=Array.isArray(storedViews)?storedViews.filter(v=>v&&typeof v.name==='string'&&v.filters):[];
 const api=(path,options={})=>window.SALVO_PAGES?window.salvoConnection.request(path,options):fetch(path,{...options,headers:{...options.headers,...(options.method==='POST'?{'X-Salvo-Request':'upload','Content-Type':'application/json'}:{})}});
 const ready=()=>!window.SALVO_PAGES||window.salvoConnection.isReady();
-const typeOf=a=>a.fileType==='image'?'image':(/\.(mp4|mov|webm|m4v|avi)$/i.test(a.name)?'video':'other');
+const typeOf=a=>a.fileType==='image'?'image':(a.fileType==='video'||/\.(mp4|mov|webm|m4v|avi|mkv|ts|m3u8)$/i.test(a.name)?'video':'other');
 const programOf=a=>a.filePath?.match(/\/salvo-soccer\/test-uploads\/([^/]+)\//)?.[1]||(a.tags||[]).find(t=>PROGRAMS[t])||'';
 function folderLabel(asset){const folder=asset.filePath?.substring(0,asset.filePath.lastIndexOf('/'))||'/';const prefix='/salvo-soccer/test-uploads';if(folder===prefix)return 'Salvo Soccer';if(folder.startsWith(prefix+'/'))return ['Salvo Soccer',...folder.slice(prefix.length+1).split('/').map(part=>PROGRAMS[part]||part)].join(' › ');return folder}
 const dateText=value=>value?new Date(value).toLocaleDateString(undefined,{year:'numeric',month:'short',day:'numeric'}):'Date unavailable';
@@ -99,11 +99,80 @@ function findAssets(list,state,now=Date.now()){
     if(state.type&&typeOf(asset)!==state.type)return false;
     const days=state.view==='recent'?Math.min(Number(state.days)||7,7):Number(state.days);
     if(days&&(!asset.createdAt||Date.parse(asset.createdAt)<now-days*86400000))return false;
-    if(state.view==='favorites'&&!favorites.has(asset.fileId))return false;
-    const meaningful=(asset.tags||[]).filter(t=>!['salvo-soccer','upload-test','Hosted API test','parent-upload',...Object.keys(PROGRAMS)].includes(t));
+    if(state.view==='favorites'&&!asset.tags?.includes('salvo-favorite'))return false;
+    const meaningful=(asset.tags||[]).filter(t=>!['salvo-soccer','salvo-favorite','upload-test','Hosted API test','parent-upload',...Object.keys(PROGRAMS)].includes(t));
     if(state.view==='untagged'&&(meaningful.length||(asset.AITags||[]).length))return false;
     return true;
   }).sort((a,b)=>state.sort==='name'?a.name.localeCompare(b.name):state.sort==='oldest'?Date.parse(a.createdAt||0)-Date.parse(b.createdAt||0):Date.parse(b.createdAt||0)-Date.parse(a.createdAt||0));
+}
+let editorTags=[];
+const starWrites=new Set(),starChecks=new Map(),taskResults=new Map();
+const starred=a=>a.tags?.includes('salvo-favorite')||false;
+const canStar=a=>a.filePath?.startsWith('/salvo-soccer/')&&!a.filePath.startsWith('/salvo-soccer/_system/')&&typeOf(a)!=='other';
+const taskLabel=data=>({
+  video:'Video saved',pending:'AI tagging…',queued:'AI queued',removed:'Removed from shared favorites',
+  complete:data.added.length?'AI · '+data.added.join(' · '):'AI finished · no new tags',
+  setup:'AI setup unavailable',failed:'AI tagging failed',limit:'Monthly AI limit reached',
+  unconfirmed:'AI result unconfirmed'
+})[data.state];
+function showStar(asset,card){
+  if(!canStar(asset))return;
+  const saved=starred(asset),waiting=starWrites.has(asset.fileId);
+  const star=node('button','favorite',waiting?'…':saved?'★':'☆');
+  const label=saved?'Remove from shared favorites':'Add to shared favorites';
+  star.title=label+(!saved&&typeOf(asset)==='image'?' and check for AI tags':'');
+  star.setAttribute('aria-label',label+' · '+asset.name);
+  star.setAttribute('aria-pressed',String(saved));
+  star.disabled=waiting||loading;
+  star.addEventListener('click',()=>changeFavorite(asset.fileId,!saved));
+  card.append(star);
+}
+async function starRequest(body){
+  const response=await api('/api/favorite',{method:'POST',body:JSON.stringify(body)});
+  const data=await response.json();
+  if(!response.ok)throw Error(data.error||'Refresh the library and try again.');
+  return data;
+}
+function applyStar(data){
+  const id=data.fileId;
+  taskResults.set(id,data);
+  if(activeAsset?.fileId===id&&$('#asset-dialog').open){
+    const input=$('#asset-tags');
+    if(input.value===input.defaultValue)input.value=input.defaultValue=data.tags.filter(t=>!systemTag(t)).join(', ');
+    $('#scene-result').textContent=data.state==='removed'?'':taskLabel(data);
+  }
+  replaceAsset({fileId:id,tags:data.tags});
+}
+async function changeFavorite(id,favorite){
+  if(starWrites.has(id))return;
+  starChecks.delete(id);starWrites.add(id);render();error('');
+  let result;
+  try{
+    result=await starRequest({id,favorite});
+    if(!favorite&&activeView==='favorites')selected.delete(id);
+    applyStar(result);
+    toast(!favorite?'Removed from shared favorites. Original kept.':result.state==='video'?'Video added to shared favorites.':'Added to shared favorites. '+taskLabel(result));
+  }catch(err){error(err.message)}
+  finally{starWrites.delete(id);render()}
+  if(result?.state==='pending')watchTask(id);
+}
+async function watchTask(id,immediate=false){
+  if(starWrites.has(id)||starChecks.has(id))return;
+  const ticket=Symbol();starChecks.set(id,ticket);
+  try{
+    for(const delay of [immediate?0:1600,3000,5500,12000]){
+      if(delay)await new Promise(r=>setTimeout(r,delay));
+      if(starChecks.get(id)!==ticket)return;
+      const result=await starRequest({id,action:'status'});
+      if(starChecks.get(id)!==ticket)return;
+      applyStar(result);
+      if(result.state!=='pending'){
+        if(!immediate&&result.state==='complete')toast(taskLabel(result));
+        return;
+      }
+    }
+  }catch{toast('Refresh to check for new tags.')}
+  finally{if(starChecks.get(id)===ticket)starChecks.delete(id)}
 }
 function render(){
   const filtered=findAssets(assets,filterState());const grid=$('#assets');grid.replaceChildren();
@@ -113,21 +182,25 @@ function render(){
   if(signedIn&&!filtered.length){
     const folder=eventFolders(uploadLinks,assets).find(item=>item.folder===activeFolder);
     const emptyFolder=folder&&folder.count===0;
-    const title=emptyFolder?'No uploads yet':assets.length?'No matching assets.':'Your library is ready for its first upload.';
-    const hint=emptyFolder?(accepting(folder)?'Share the upload link for '+folder.name+' to collect photos and videos here.':'Open Event upload links to renew this folder’s link.'):assets.length?'Try a different search or clear the filters.':'Choose Event upload links to start collecting photos and videos.';
+    const noStars=activeView==='favorites'&&!assets.some(starred);
+    const title=noStars?'No shared favorites yet':emptyFolder?'No uploads yet':assets.length?'No matching assets.':'Your library is ready for its first upload.';
+    const hint=noStars?'Open All assets and select the star on a Salvo photo or video.':emptyFolder?(accepting(folder)?'Share the upload link for '+folder.name+' to collect photos and videos here.':'Open Event upload links to renew this folder’s link.'):assets.length?'Try a different search or clear the filters.':'Choose Event upload links to start collecting photos and videos.';
     $('#empty').replaceChildren(node('h2',null,title),node('p',null,hint));
   }
   for(const asset of filtered){
     const card=node('article','asset-card'+(selected.has(asset.fileId)?' selected':''));
     const checkLabel=node('label','asset-check');const checkbox=node('input');checkbox.type='checkbox';checkbox.checked=selected.has(asset.fileId);checkbox.setAttribute('aria-label','Select '+asset.name);checkbox.addEventListener('change',()=>{checkbox.checked?selected.add(asset.fileId):selected.delete(asset.fileId);card.classList.toggle('selected',checkbox.checked);renderSelection()});checkLabel.append(checkbox);card.append(checkLabel);
-    const star=node('button','favorite',favorites.has(asset.fileId)?'★':'☆');star.setAttribute('aria-label',(favorites.has(asset.fileId)?'Remove favorite ':'Favorite ')+asset.name);star.setAttribute('aria-pressed',String(favorites.has(asset.fileId)));star.addEventListener('click',()=>{favorites.has(asset.fileId)?favorites.delete(asset.fileId):favorites.add(asset.fileId);storage.write('favorites',[...favorites]);render()});card.append(star);
+    showStar(asset,card);
     const thumb=node('button','asset-thumb');thumb.setAttribute('aria-label','View '+asset.name);
     const src=!asset.isPrivateFile&&typeOf(asset)==='image'?delivery(asset.url,'w-650,h-450,c-at_max,f-auto,q-75'):!asset.isPrivateFile&&typeOf(asset)==='video'?delivery(asset.thumbnail):'';
     if(src){const img=node('img');img.src=src;img.alt=asset.name;img.loading='lazy';img.addEventListener('error',()=>{img.remove();thumb.append(node('span','doc-icon',typeOf(asset)==='video'?'▶ VIDEO':'IMAGE'))},{once:true});thumb.append(img)}else thumb.append(node('span','doc-icon',asset.isPrivateFile?'Private asset':typeOf(asset)==='video'?'▶ VIDEO':typeOf(asset)==='image'?'IMAGE':asset.name.split('.').pop().toUpperCase()));
     thumb.addEventListener('click',()=>openAsset(asset));card.append(thumb);
     const body=node('div','asset-body'),name=node('button','asset-name',asset.name);name.addEventListener('click',()=>openAsset(asset));body.append(name,node('p','asset-meta',sizeText(asset.size)+(asset.width?' · '+asset.width+' × '+asset.height:'')));
     const footer=node('div','asset-footer');footer.append(node('span',null,PROGRAMS[programOf(asset)]||'ImageKit library'),node('time',null,dateText(asset.createdAt)));body.append(footer);
-    const tags=node('div','asset-tags');for(const tag of (asset.tags||[]).filter(t=>!SYSTEM_TAGS.has(t)).slice(0,2))tags.append(node('span','tag',PROGRAMS[tag]||tag));if(asset.AITags?.length)tags.append(node('span','tag ai',asset.AITags.length+' AI labels'));body.append(tags);card.append(body);grid.append(card);
+    const tags=node('div','asset-tags');
+    const task=taskResults.get(asset.fileId);
+    if(starred(asset)&&typeOf(asset)==='image'&&task&&task.state!=='removed')tags.append(node('span','tag scene',taskLabel(task)));
+    for(const tag of (asset.tags||[]).filter(t=>!systemTag(t)&&!(starred(asset)&&task?.added.includes(t))).slice(0,2))tags.append(node('span','tag',PROGRAMS[tag]||tag));if(asset.AITags?.length)tags.append(node('span','tag ai',asset.AITags.length+' AI labels'));body.append(tags);card.append(body);grid.append(card);
   }
   renderSelection();
 }
@@ -137,6 +210,8 @@ async function loadLibrary(){
   try{let collected=[],offset=0;do{const response=await api('/api/library?offset='+offset);const data=await response.json();if(!response.ok)throw new Error(data.error||'Could not load the library.');if(!Array.isArray(data.assets))throw new Error('The library returned an unexpected response.');collected.push(...data.assets);offset=data.nextOffset;}while(offset!==null);assets=collected;selected=new Set([...selected].filter(id=>assets.some(a=>a.fileId===id)));signedIn=true;$('#session').textContent='● Owner signed in';
     $('#manage-upload-links').hidden=false;$('#refresh').hidden=false;
     $('#empty').replaceChildren();
+    taskResults.clear();
+    for(const a of assets.filter(a=>starred(a)&&canStar(a)&&typeOf(a)==='image').slice(0,8))watchTask(a.fileId,true);
     try{await loadUploadLinks()}catch{
       foldersError='Could not load folders. Choose Refresh to try again.';
       uploadLinks=[];setView('all');
@@ -157,12 +232,12 @@ $('#folders-signin').addEventListener('click',signIn);$('#session').addEventList
 $('#search-form').addEventListener('submit',e=>{e.preventDefault();render()});$('#search').addEventListener('input',render);
 for(const selector of ['#scope','#filter-program','#filter-type','#filter-date','#sort'])$(selector).addEventListener('change',render);
 function resetFilters(){$('#search').value='';$('#scope').value='all';$('#filter-program').value='';$('#filter-type').value='';$('#filter-date').value='';$('#sort').value='newest'}
-$('#clear-filters').addEventListener('click',()=>{resetFilters();setView('all',activeFolder)});
+$('#clear-filters').addEventListener('click',()=>{resetFilters();setView(activeView,activeFolder)});
 function setView(view,folder=''){
-  if(folder!==activeFolder)selected.clear();
+  if(folder!==activeFolder||view!==activeView)selected.clear();
   activeFolder=folder;activeView=view;
-  for(const button of $('#views').querySelectorAll('button')){!activeFolder&&button.dataset.view===view?button.setAttribute('aria-current','page'):button.removeAttribute('aria-current')}const headings={all:['All assets','Your entire ImageKit library, across every folder.'],recent:['Recent uploads','Everything uploaded in the last seven days, across folders.'],favorites:['Favorites','Your starred assets, saved on this browser.'],untagged:['Needs tags','Assets without descriptive tags or AI labels.']};$('h1').textContent=headings[view][0];$('#view-description').textContent=headings[view][1];renderFolders();render()}
-$('#views').addEventListener('click',event=>{const button=event.target.closest('button[data-view]');if(button)setView(button.dataset.view)});
+  for(const button of $('#views').querySelectorAll('button')){!activeFolder&&button.dataset.view===view?button.setAttribute('aria-current','page'):button.removeAttribute('aria-current')}const headings={all:['All assets','Your entire ImageKit library, across every folder.'],recent:['Recent uploads','Everything uploaded in the last seven days, across folders.'],favorites:['Shared favorites','Team picks from every Salvo folder. Starred photos get automatic scene tags. Videos stay in the collection without AI.'],untagged:['Needs tags','Assets without descriptive tags or AI labels.']};$('h1').textContent=headings[view][0];$('#view-description').textContent=headings[view][1];renderFolders();render()}
+$('#views').addEventListener('click',event=>{const button=event.target.closest('button[data-view]');if(button){resetFilters();setView(button.dataset.view)}});
 $('#grid-view').addEventListener('click',()=>setLayout(false));$('#list-view').addEventListener('click',()=>setLayout(true));
 function setLayout(list){$('#assets').classList.toggle('list',list);$('#list-view').setAttribute('aria-pressed',String(list));$('#grid-view').setAttribute('aria-pressed',String(!list));storage.write('layout',list?'list':'grid')}
 $('#ai-toggle').addEventListener('click',()=>{const panel=$('#ai-panel');panel.hidden=!panel.hidden;$('#ai-toggle').setAttribute('aria-expanded',String(!panel.hidden))});
@@ -186,8 +261,8 @@ function showSubmission(asset){
   }
 }
 function populateDetail(asset){
-  showSubmission(asset);
-  activeAsset=asset;$('#asset-title').textContent=asset.name;$('#asset-summary').textContent=sizeText(asset.size)+(asset.width?' · '+asset.width+' × '+asset.height:'')+' · '+typeOf(asset);$('#description').value=asset.description||'';$('#asset-tags').value=(asset.tags||[]).filter(tag=>!systemTag(tag)).join(', ');$('#detail-status').textContent='';$('#ai-state').textContent='';
+  showSubmission(asset);editorTags=asset.tags||[];
+  activeAsset=asset;$('#asset-title').textContent=asset.name;$('#asset-summary').textContent=sizeText(asset.size)+(asset.width?' · '+asset.width+' × '+asset.height:'')+' · '+typeOf(asset);$('#description').value=asset.description||'';$('#scene-result').textContent=starred(asset)&&typeOf(asset)==='image'&&taskResults.has(asset.fileId)?taskLabel(taskResults.get(asset.fileId)):'';$('#asset-tags').value=$('#asset-tags').defaultValue=(asset.tags||[]).filter(tag=>!systemTag(tag)).join(', ');$('#detail-status').textContent='';$('#ai-state').textContent='';
   const facts=$('#asset-facts');facts.replaceChildren();for(const [label,value]of [['Uploaded',dateText(asset.createdAt)],['Program',PROGRAMS[programOf(asset)]||'Not assigned'],['Folder',folderLabel(asset)],['Delivery',asset.isPrivateFile?'Private asset':'Public link']])facts.append(node('dt',null,label),node('dd',null,value));
   const url=asset.isPrivateFile?'':delivery(asset.url);$('#open-original').hidden=!url;$('#open-original').href=url;$('#copy-original').disabled=!url;$('#native-details').href='https://imagekit.io/dashboard/search?q='+encodeURIComponent(asset.name)+'&sort=DESC_CREATED';
   const preview=$('#preview-media');preview.replaceChildren();$('#preview-actions').replaceChildren();
@@ -198,7 +273,7 @@ function renderAILabels(asset){const container=$('#ai-tags');container.replaceCh
 function lockDetail(locked){for(const selector of ['#description','#asset-tags','#save-metadata'])$(selector).disabled=locked;$('#generate-ai').disabled=locked||!activeAsset||typeOf(activeAsset)!=='image';}
 async function openAsset(asset){
  const revision=++detailRevision;populateDetail(asset);lockDetail(true);$('#asset-dialog').showModal();$('#asset-dialog').scrollTop=0;
- try{const response=await api('/api/asset?id='+encodeURIComponent(asset.fileId));const data=await response.json();if(!response.ok)throw new Error(data.error);if(activeAsset?.fileId===asset.fileId&&revision===detailRevision){const {submission,submissionStatus,...file}=data;replaceAsset(file);populateDetail(data)}}
+ try{const response=await api('/api/asset?id='+encodeURIComponent(asset.fileId));const data=await response.json();if(!response.ok)throw new Error(data.error);if(activeAsset?.fileId===asset.fileId&&revision===detailRevision){const {submission,submissionStatus,...file}=data;replaceAsset(file);populateDetail(data);if(starred(data)&&typeOf(data)==='image')watchTask(asset.fileId,true)}}
  catch(err){if(activeAsset?.fileId===asset.fileId&&revision===detailRevision)$('#detail-status').textContent=err.message||'Could not load current details.'}
  finally{if(activeAsset?.fileId===asset.fileId&&revision===detailRevision)lockDetail(false)}
 }
@@ -212,7 +287,7 @@ $('#metadata-form').addEventListener('submit',event=>{
  void authorizedAction(async()=>{
   if(activeAsset?.fileId!==id||!$('#asset-dialog').open)return;
   $('#detail-status').textContent='Saving…';
-  try{const response=await api('/api/asset/update',{method:'POST',body:JSON.stringify({id,tags,description})});const updated=await response.json();if(!response.ok)throw new Error(updated.error||'Could not save metadata.');replaceAsset(updated);if(activeAsset?.fileId===id)$('#detail-status').textContent='Metadata saved to ImageKit.'}
+  try{const response=await api('/api/asset/update',{method:'POST',body:JSON.stringify({id,tags,description,originalTags:editorTags})});const updated=await response.json();if(!response.ok)throw new Error(updated.error||'Could not save metadata.');replaceAsset(updated);if(activeAsset?.fileId===id){editorTags=updated.tags||[];$('#asset-tags').value=$('#asset-tags').defaultValue=editorTags.filter(t=>!systemTag(t)).join(', ');$('#detail-status').textContent='Metadata saved to ImageKit.'}}
   catch(err){if(activeAsset?.fileId===id)$('#detail-status').textContent=err.message}
  }).finally(()=>{if(activeAsset?.fileId===id)button.disabled=false});
 });
@@ -238,6 +313,7 @@ $('#generate-ai').addEventListener('click',()=>{
  }).finally(()=>{if(activeAsset?.fileId===id)button.disabled=false});
 });
 
+if(location.hash==='#favorites')setView('favorites');
 if(!window.SALVO_PAGES){$('#session').textContent='Checking session…';void signIn();}
 renderSaved();setLayout(storage.read('layout','grid')==='list');
 
