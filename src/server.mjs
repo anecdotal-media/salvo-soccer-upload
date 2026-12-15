@@ -11,6 +11,7 @@ const idPattern=/^[a-f0-9]{24}$/i;
 const shape=asset=>Object.fromEntries(['fileId','name','url','thumbnail','size','width','height','fileType','filePath','tags','AITags','description','createdAt','updatedAt','isPrivateFile','customMetadata','extensionStatus'].filter(key=>asset[key]!==undefined).map(key=>[key,asset[key]]));
 async function imagekit(env,path,options={}){
  const response=await fetch('https://api.imagekit.io'+path,{...options,headers:{Authorization:'Basic '+btoa(env.IMAGEKIT_PRIVATE_KEY+':'),...(options.body?{'Content-Type':'application/json'}:{}),...options.headers},signal:AbortSignal.timeout(25000)});
+ if(options.method==='DELETE'&&response.status===204)return null;
  let data;try{data=await response.json()}catch{throw new Error('ImageKit returned an unreadable response. Please retry.')}
  if(!response.ok){const message=response.status===401?'ImageKit rejected the API key. Check server configuration.':response.status===429?'ImageKit is busy. Please wait a moment and retry.':String(data.message||'ImageKit could not complete this request.').slice(0,300);throw new Error(message)}
  return data;
@@ -86,7 +87,7 @@ export default {
    if(!authenticated)return json({error:'Sign in to this private workspace to continue.'},401);
    const staff=context?.staff===true;
    const configured=Boolean(env.IMAGEKIT_PRIVATE_KEY&&env.IMAGEKIT_PUBLIC_KEY);
-   if(path==='/api/config'&&request.method==='GET')return json({configured,aiTagging:!staff,visualSearch:false,role:staff?'staff':'admin'});
+   if(path==='/api/config'&&request.method==='GET')return json({configured,aiTagging:!staff,visualSearch:false,canDelete:!staff&&context?.verifiedAdmin===true,role:staff?'staff':'admin'});
    if(!configured)return json({error:'ImageKit server credentials are missing.'},503);
    if(request.method==='POST'&&(request.headers.get('X-Salvo-Request')!=='upload'||request.headers.get('Origin')!==url.origin))return json({error:'Invalid request origin.'},403);
    if(path==='/api/upload-auth'&&request.method==='POST'){
@@ -132,6 +133,25 @@ export default {
       const asset=await imagekit(env,'/v1/files/'+id+'/details');
       if(staff)return staffAsset(asset)?json(staffShape(asset)):json({error:'File unavailable.'},404);
       return json(await withSubmission(shape(asset),env))
+    }catch(error){return json({error:error.message},502)}
+   }
+   if(path==='/api/asset/delete'){
+    if(staff||context?.verifiedAdmin!==true)return json({error:'Administrator access required.'},403);
+    if(request.method!=='POST')return json({error:'Use POST.'},405);
+    let body;try{body=await bodyOf(request)}catch(error){return json({error:error.message},400)}
+    const {id,filePath,confirm}=body||{};
+    if(typeof id!=='string'||!idPattern.test(id)||typeof filePath!=='string'||confirm!==true)
+      return json({error:'Confirm the file to delete.'},400);
+    const endpoint='/v1/files/'+id;
+    try{
+      const current=await imagekit(env,endpoint+'/details');
+      if(current.fileId!==id||current.filePath!==filePath)
+        return json({error:'File changed. Refresh the library before deleting.'},409);
+      if(!filePath.startsWith('/salvo-soccer/')||filePath.startsWith('/salvo-soccer/_system/')||
+         current.tags?.includes(linkTag)||current.type==='folder')
+        return json({error:'Only Salvo library files can be deleted here.'},403);
+      await imagekit(env,endpoint,{method:'DELETE'});
+      return json({deleted:id});
     }catch(error){return json({error:error.message},502)}
    }
    if(['/api/asset/update','/api/asset/ai-tags'].includes(path)&&request.method==='POST'){

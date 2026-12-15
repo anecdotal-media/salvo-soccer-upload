@@ -6,7 +6,7 @@ const pages='https://anecdotal-media.github.io';
 const noStore={'Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer'};
 const adminPaths=new Set(['/','/library','/library.html','/imagekit','/api/config','/api/albums',
   '/api/album-invitation','/api/album-upload','/api/upload-links','/api/upload-links/update',
-  '/api/staff','/api/library','/api/favorite','/api/asset','/api/asset/update','/api/asset/ai-tags']);
+  '/api/staff','/api/library','/api/favorite','/api/asset','/api/asset/update','/api/asset/ai-tags','/api/asset/delete']);
 const staffPaths=new Set(['/','/library','/library.html','/api/config','/api/library','/api/asset','/api/asset/update',
   '/api/albums','/api/album-upload','/api/favorite']);
 export async function handleAdmin(request,env,role='admin',account='') {

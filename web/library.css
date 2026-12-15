@@ -113,3 +113,16 @@ button.tag:hover{background:#d7e6f0;text-decoration:underline}
 .tag-option{font-size:14px;color:#183c54;line-height:1.4;padding:9px 12px;cursor:pointer;overflow-wrap:anywhere}
 .tag-option:hover{background:#eef5fa}
 .tag-option[aria-selected=true]{background:#d9eaf6;box-shadow:inset 3px 0 #b94a13;font-weight:600}
+
+.bulk{flex-wrap:wrap}
+#delete-selected,#delete-asset{color:#a6251a;background:white;font-weight:700;border:1px solid #dfb5ad;padding:7px 12px;text-decoration:none;font-size:12px}
+#delete-selected:hover,#delete-asset:hover{background:#ffede9}
+#delete-dialog{width:min(480px,94vw);padding:24px}
+#delete-dialog h2{font-size:22px;margin:0 0 10px}
+#delete-dialog p{font-size:14px;margin:8px 0}
+#delete-list{list-style:none;padding:0;max-height:35vh;overflow:auto;overflow-wrap:anywhere;font-size:14px}
+#delete-list li{padding:8px 0;border-top:1px solid #d4dfe7}
+#delete-list span{display:block;color:#516c7d;font-size:12px}
+#delete-dialog .dialog-actions{flex-wrap:wrap}
+#confirm-delete{background:#aa2a1e;color:#fff}
+#confirm-delete:hover{background:#8b2016}

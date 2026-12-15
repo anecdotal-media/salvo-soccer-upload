@@ -101,6 +101,39 @@ for(const [loginCookie,who] of [[admin,'admin'],[member,'staff']]){
  assert.equal((await (await call('/api/library',member)).json()).assets.at(-1).uploaderName,undefined);
  files.pop();
 }
+// Never issue a live deletion. Check both the session boundary and the upstream calls.
+const deletion='/api/asset/delete';
+const target=files[0];
+const remove=file=>({id:file.fileId,filePath:file.filePath,confirm:true});
+const payload=remove(target);
+const writes=[];
+globalThis.fetch=async(url,options)=>{
+ const path=new URL(url).pathname;
+ if(options.method==='DELETE'){
+   writes.push(path);
+   return new Response(null,{status:204});
+ }
+ return api(url,options);
+};
+assert.equal((await (await call('/api/config',member)).json()).canDelete,false);
+assert.equal((await (await call('/api/config',admin)).json()).canDelete,true);
+assert.equal((await call(deletion,'',payload)).status,401);
+assert.equal((await call(deletion,member,payload)).status,403);
+assert.equal((await call(deletion,admin)).status,405);
+assert.equal((await call(deletion,admin,{...payload,id:'invalid'})).status,400);
+assert.equal((await call(deletion,admin,{...payload,confirm:false})).status,400);
+assert.equal((await call(deletion,admin,{...payload,filePath:'/salvo-soccer/moved.jpg'})).status,409);
+for(const file of [files[2],files[3]])assert.equal((await call(deletion,admin,remove(file))).status,403);
+files.push({...target,fileId:'f'.repeat(24),tags:['salvo-upload-link-record']});
+assert.equal((await call(deletion,admin,remove(files.at(-1)))).status,403);
+files.pop();
+assert.equal((await app.fetch(new Request(site+deletion,{method:'POST',headers:{Origin:'https://example.org',Cookie:admin,'X-Salvo-Request':'upload','Content-Type':'application/json'},body:JSON.stringify(payload)}),env)).status,403);
+assert.deepEqual(writes,[]);
+assert.deepEqual(await (await call(deletion,admin,payload)).json(),{deleted:target.fileId});
+assert.deepEqual(writes,['/v1/files/'+target.fileId]);
+globalThis.fetch=async(url,options)=>options.method==='DELETE'?Response.json({message:'Denied'},{status:403}):api(url,options);
+assert.equal((await call(deletion,admin,payload)).status,502);
+console.log('Passed: administrator-only deletion, file scope, path checks, confirmation, ImageKit success and failure.');
 globalThis.fetch=orig;
 assert.equal((await call('/api/staff',admin,{action:'revoke',email})).status,200);
 assert.equal((await call('/api/library',member)).status,401);

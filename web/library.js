@@ -53,7 +53,7 @@ function linkButtons(link,status){
   open.href=link.url;open.target='_blank';open.rel='noreferrer';
   return [copy,open];
 }
-let administrator=false,albumsUI,firstOpen=true;
+let canDelete=false,administrator=false,albumsUI,firstOpen=true;
 const startTarget=location.hash;
 const staffUrl=()=>new URL('/library.html',location.origin);
 function albumChosen(button,uploaded=false){
@@ -343,6 +343,11 @@ async function changeFavorite(id,favorite){
 }
 function render(){
   const filters=filterState(),filtered=findAssets(assets,filters);
+  // A filtered-out selection must never be deleted from a different view.
+  if(selected.size){
+    const visible=new Set(filtered.map(a=>a.fileId));
+    for(const id of selected)if(!visible.has(id))selected.delete(id);
+  }
   const terms=filters.q.trim().toLocaleLowerCase().split(/\s+/).filter(Boolean);
   const grid=$('#assets');grid.replaceChildren();
   $('#all-count').textContent=signedIn?String(assets.length):'—';
@@ -376,9 +381,70 @@ function render(){
   }
   renderSelection();
 }
-function renderSelection(){$('#bulk').hidden=!selected.size;$('#selected-count').textContent=selected.size+' selected';if(!loading&&signedIn)$('#result-count').textContent=findAssets(assets,filterState()).length+' of '+assets.length+' assets'+(selected.size?' · '+selected.size+' selected':'')}
+function deletable(file){
+  return canDelete && file.filePath?.startsWith('/salvo-soccer/') &&
+    !file.filePath.startsWith('/salvo-soccer/_system/') && !file.tags?.includes('salvo-upload-link-record');
+}
+const deleteDialog=$('#delete-dialog');
+let deleting=false;
+function reviewDeletion(files,fromDetail){
+  if(!files.length||!files.every(deletable)||deleting||deleteDialog.open)return;
+  const review=files.map(({fileId:id,filePath,name})=>({id,filePath,name}));
+  $('#delete-title').textContent=review.length===1?'Delete this file?':'Delete '+review.length+' files?';
+  $('#delete-progress').textContent='';
+  $('#delete-list').replaceChildren(...review.map(file=>{
+    const row=node('li');
+    row.append(node('strong',null,file.name),node('span',null,file.filePath.slice(0,file.filePath.lastIndexOf('/'))));
+    return row;
+  }));
+  $('#confirm-delete').onclick=()=>deleteReviewed(review,fromDetail);
+  deleteDialog.showModal();
+}
+$('#delete-selected').onclick=()=>reviewDeletion(assets.filter(a=>selected.has(a.fileId)),false);
+$('#delete-asset').onclick=()=>{if(activeAsset)reviewDeletion([activeAsset],true)};
+$('#cancel-delete').onclick=()=>deleteDialog.close();
+deleteDialog.addEventListener('cancel',event=>{if(deleting)event.preventDefault()});
+deleteDialog.addEventListener('close',()=>{$('#confirm-delete').onclick=null});
+async function deleteReviewed(review,fromDetail){
+  if(deleting||!deleteDialog.open)return;
+  deleting=true;
+  $('#confirm-delete').disabled=$('#cancel-delete').disabled=true;
+  error('');
+  const removed=new Set();
+  let failure='';
+  try{
+    for(const {id,filePath} of review){
+      $('#delete-progress').textContent='Deleting '+(removed.size+1)+' of '+review.length+'…';
+      const response=await api('/api/asset/delete',{method:'POST',body:JSON.stringify({id,filePath,confirm:true})});
+      const data=await response.json();
+      if(!response.ok||data.deleted!==id)throw Error(data.error||'ImageKit did not confirm deletion.');
+      removed.add(id);
+    }
+  }catch(err){
+    failure='Confirmed '+removed.size+' of '+review.length+' deletions. '+err.message+' Refresh to check the remaining files.';
+  }finally{
+    deleting=false;
+    $('#confirm-delete').disabled=$('#cancel-delete').disabled=false;
+    deleteDialog.close();
+  }
+  if(removed.size){
+    if(fromDetail)$('#close-detail').click();
+    for(const id of removed)selected.delete(id);
+    assets=assets.filter(a=>!removed.has(a.fileId));
+    updateTagFilter();renderFolders();render();
+    toast(removed.size===1?'1 file deleted.':removed.size+' files deleted.');
+  }
+  if(failure){
+    if(fromDetail)$('#detail-status').textContent=failure;
+    else error(failure);
+  }
+}
+function renderSelection(){
+  $('#delete-selected').hidden=!canDelete||!selected.size||assets.some(a=>selected.has(a.fileId)&&!deletable(a));
+  $('#delete-selected').disabled=loading;
+  $('#bulk').hidden=!selected.size;$('#selected-count').textContent=selected.size+' selected';if(!loading&&signedIn)$('#result-count').textContent=findAssets(assets,filterState()).length+' of '+assets.length+' assets'+(selected.size?' · '+selected.size+' selected':'')}
 async function loadLibrary(){
-  if(loading)return;loading=true;$('#refresh').disabled=true;error('');render();
+  if(loading||deleting)return;loading=true;$('#refresh').disabled=true;error('');render();
   try{let collected=[],offset=0,incomplete=false;do{const response=await api('/api/library?offset='+offset);const data=await response.json();if(!response.ok)throw new Error(data.error||'Could not load the library.');if(!Array.isArray(data.assets))throw new Error('The library returned an unexpected response.');if(data.uploaderSearchIncomplete)incomplete=true;collected.push(...data.assets);offset=data.nextOffset;}while(offset!==null);assets=collected;selected=new Set([...selected].filter(id=>assets.some(a=>a.fileId===id)));signedIn=true;$('#session').textContent='● Owner signed in';
     initDashboard();updateTagFilter();$('#refresh').hidden=false;
     $('#empty').replaceChildren();
@@ -395,7 +461,7 @@ async function loadLibrary(){
 let authenticating=false;
 async function signIn(){
   if(authenticating)return;authenticating=true;$('#session').disabled=true;$('#session').textContent='Signing in…';error('');
-  try{if(window.SALVO_PAGES&&!ready())await window.salvoConnection.connect();const response=await api('/api/config');const config=await response.json();if(!response.ok||!config.configured)throw new Error('ImageKit is not configured on the server.');administrator=config.role==='admin';await loadLibrary();if(!signedIn)$('#session').textContent='Retry library';}
+  try{if(window.SALVO_PAGES&&!ready())await window.salvoConnection.connect();const response=await api('/api/config');const config=await response.json();if(!response.ok||!config.configured)throw new Error('ImageKit is not configured on the server.');administrator=config.role==='admin';canDelete=administrator&&config.canDelete===true;await loadLibrary();if(!signedIn)$('#session').textContent='Retry library';}
   catch(err){error(err.message);$('#session').textContent='Owner sign-in with ChatGPT';}
   finally{authenticating=false;$('#session').disabled=false;}
 }
@@ -434,6 +500,7 @@ function showSubmission(asset){
 }
 function populateDetail(asset){
   hideTagOptions();
+  $('#delete-asset').hidden=!deletable(asset);
   showSubmission(asset);detailStar(asset);editorTags=asset.tags||[];
   activeAsset=asset;$('#asset-title').textContent=asset.name;$('#asset-summary').textContent=sizeText(asset.size)+(asset.width?' · '+asset.width+' × '+asset.height:'')+' · '+typeOf(asset);$('#description').value=asset.description||'';$('#asset-tags').value=$('#asset-tags').defaultValue=(asset.tags||[]).filter(tag=>!systemTag(tag)).join(', ');$('#detail-status').textContent='';$('#ai-state').textContent='';
   const facts=$('#asset-facts');facts.replaceChildren();for(const [label,value]of [['Uploaded',dateText(asset.createdAt)],['Program',PROGRAMS[programOf(asset)]||'Not assigned'],['Folder',folderLabel(asset)],['Delivery',asset.isPrivateFile?'Private asset':'Public link']])facts.append(node('dt',null,label),node('dd',null,value));
@@ -445,7 +512,7 @@ function populateDetail(asset){
   renderAILabels(asset);$('#generate-ai').disabled=typeOf(asset)!=='image';
 }
 function renderAILabels(asset){const container=$('#ai-tags');container.replaceChildren();for(const tag of asset.AITags||[])container.append(node('span',null,tag.name+(tag.confidence?' · '+Math.round(tag.confidence)+'%':'')));if(!asset.AITags?.length&&administrator)container.append(node('p','small muted','No additional labels yet.'))}
-function lockDetail(locked){for(const selector of ['#description','#asset-tags','#save-metadata'])$(selector).disabled=locked;$('#generate-ai').disabled=locked||!activeAsset||typeOf(activeAsset)!=='image';}
+function lockDetail(locked){for(const selector of ['#description','#asset-tags','#save-metadata','#delete-asset'])$(selector).disabled=locked;$('#generate-ai').disabled=locked||!activeAsset||typeOf(activeAsset)!=='image';}
 async function openAsset(asset){
  const revision=++detailRevision;populateDetail(asset);lockDetail(true);$('#asset-dialog').showModal();$('#asset-dialog').scrollTop=0;
  try{const response=await api('/api/asset?id='+encodeURIComponent(asset.fileId));const data=await response.json();if(!response.ok)throw new Error(data.error);if(activeAsset?.fileId===asset.fileId&&revision===detailRevision){const {submission,submissionStatus,...file}=data;replaceAsset(file);populateDetail(data)}}
